@@ -7,7 +7,7 @@ import {usePreviewTask} from '@/composables/usePreviewTask';
 import {LOG_RESULT_LIMIT,scanLogMatches,type LogMatchLine,type LogSearchResult} from '../core/logSearch';
 
 const props=defineProps<{file:PreviewFile;query:string;encoding:string;lines?:string[];disabled?:boolean}>();
-const emit=defineEmits<{select:[hit:LogMatchLine]}>();
+const emit=defineEmits<{select:[hit:LogMatchLine];'update:state':[state:{busy:boolean;status:string;count:number;matchedLines:number;selectedIndex:number;totalVisible:number}]}>();
 const task=usePreviewTask(),busy=ref(false),status=ref(''),error=ref(''),page=ref(0),selected=ref(-1);
 const result=shallowRef<LogSearchResult>();
 const visible=computed(()=>result.value?.lines.slice(page.value*50,(page.value+1)*50)??[]);
@@ -15,6 +15,18 @@ let controller:AbortController|undefined,revision=0;
 function cancel(){revision++;controller?.abort();controller=undefined;if(busy.value)status.value='已取消，结果未完成';busy.value=false;}
 function reset(){cancel();result.value=undefined;status.value='';error.value='';page.value=0;selected.value=-1;}
 watch(()=>[props.query,props.encoding,props.lines],reset,{flush:'sync'});
+watch([busy,status,result,selected],()=>{
+  const lines=result.value?.lines??[];
+  const selectedIndex=lines.findIndex(item=>item.line===selected.value);
+  emit('update:state',{
+    busy:busy.value,
+    status:status.value,
+    count:result.value?.count??0,
+    matchedLines:result.value?.matchedLines??0,
+    selectedIndex,
+    totalVisible:lines.length,
+  });
+},{immediate:true,flush:'sync'});
 task.signal.addEventListener('abort',reset,{once:true});
 onBeforeUnmount(()=>{reset();task.signal.removeEventListener('abort',reset);});
 async function run(){
@@ -43,6 +55,15 @@ async function run(){
   finally{await source?.close();release?.();if(current===revision){busy.value=false;controller=undefined;}}
 }
 function select(hit:LogMatchLine){selected.value=hit.line;emit('select',hit);}
+function step(direction:1|-1){
+  const lines=result.value?.lines??[];
+  if(!lines.length||props.disabled)return;
+  const current=lines.findIndex(item=>item.line===selected.value);
+  const nextIndex=current<0?(direction>0?0:lines.length-1):(current+direction+lines.length)%lines.length;
+  page.value=Math.floor(nextIndex/50);
+  select(lines[nextIndex]);
+}
+defineExpose({run,cancel,reset,step});
 </script>
 <template>
   <section class="log-find-all" aria-label="日志查找全部">
@@ -59,5 +80,5 @@ function select(hit:LogMatchLine){selected.value=hit.line;emit('select',hit);}
   </section>
 </template>
 <style scoped>
-.log-find-all{width:100%;min-width:0;font-size:12px}.log-find-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.log-find-all p{margin:6px 0}.log-find-all button{padding:5px 8px}.log-find-all-list{max-height:min(220px,25vh);overflow:auto;list-style:none;padding:0;margin:6px 0;border:1px solid var(--line);border-radius:4px}.log-find-all-list li+li{border-top:1px solid var(--line)}.log-find-all-list button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;gap:3px;width:100%;height:auto;white-space:normal;line-height:1.5;border:0;border-radius:0;background:var(--panel);color:var(--text)}.log-find-all-list button>span{flex-shrink:0}.log-find-all-list button:hover,.log-find-all-list button[aria-current=true]{background:var(--well)}.log-hit-location{color:var(--muted)}.log-hit-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.log-find-all{width:100%;min-width:0;font-size:12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}.log-find-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.log-find-all p{margin:6px 0}.log-find-all button{padding:5px 8px}.log-find-all-list{max-height:min(220px,25vh);overflow:auto;list-style:none;padding:0;margin:6px 0;border:1px solid var(--line);border-radius:4px}.log-find-all-list li+li{border-top:1px solid var(--line)}.log-find-all-list button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;gap:3px;width:100%;height:auto;white-space:normal;line-height:1.5;border:0;border-radius:0;background:var(--panel);color:var(--text)}.log-find-all-list button>span{flex-shrink:0}.log-find-all-list button:hover,.log-find-all-list button[aria-current=true]{background:var(--well)}.log-hit-location{color:var(--muted)}.log-hit-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
 </style>

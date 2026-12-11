@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@/styles/app/home.css';
 import ToolbarIcon from '@/components/ui/ToolbarIcon.vue';
 const emit = defineEmits<{open: []; settings: []}>();
 </script>

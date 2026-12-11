@@ -4,7 +4,12 @@ import path from 'node:path';
 import {readFileSync} from 'node:fs';
 import {randomUUID,sign} from 'node:crypto';
 const [stage,profile,fixture]=process.argv.slice(2);
+// These are test inputs, not documents supplied to the application's startup route.
+process.argv.splice(2);
 app.setPath('userData',path.resolve(profile));
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.on('browser-window-created', (_event, win) => win.webContents.setBackgroundThrottling(false));
 const program=require('../electron/main') as typeof import('../electron/main');
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function wait(check:()=>Promise<unknown>,name:string){for(let i=0;i<160;i++){if(await check()){console.log('PASS '+name);return;}await pause(75);}throw Error(name);}

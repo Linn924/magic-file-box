@@ -6,12 +6,22 @@ import {trusted} from '../security';
 import {canPreviewFile} from './transfers';
 import {selectedSourcePath} from './';
 import {fileSourceKind,type SourceReader,type SourceInfo,type SourcePage,type SourceRequest,type RecordSource,type SourceArchive} from '@shared/fileSource';
-import {openTextRecords} from '@/modules/text/core/fileRecords';
-import {openWorkbookSource} from '@/modules/excel/core/workbook/fileSource';
-import {openWordSource} from '@/modules/word/core/fileSource';
-import {openPresentationSource} from '@/modules/ppt/core/fileSource';
 import {imageSize,validateImageSize} from '@/modules/image/core/dimensions';
-import {openSourceArchive} from './sourceArchive';
+
+type SourceProvidersModule = typeof import('./sourceProviders');
+let providersModule: SourceProvidersModule | undefined;
+let providersLoadMs: number | undefined;
+function loadSourceProviders(): SourceProvidersModule {
+  if (!providersModule) {
+    const started = performance.now();
+    providersModule = require('./sourceProviders.cjs') as SourceProvidersModule;
+    providersLoadMs = Math.round((performance.now() - started) * 10) / 10;
+  }
+  return providersModule;
+}
+export function sourceProvidersStatus() {
+  return { loaded: Boolean(providersModule), loadMs: providersLoadMs };
+}
 
 type Source={owner:number;id:string;token:string;controller:AbortController;handle?:FileHandle;reader?:SourceReader;provider?:RecordSource;archive?:SourceArchive;info?:SourceInfo;assets:Map<string,string>;busy:boolean;closed:boolean};
 const sources=new Map<string,Source>(),watched=new WeakSet<WebContents>();
@@ -68,8 +78,11 @@ export function setupFileSources(){
       const signal=source.controller.signal;
       let info:SourceInfo={kind,size:reader.size};
       let imageHeader:Uint8Array|undefined;
-      if(kind==='text'||kind==='csv')source.provider=await openTextRecords(reader,signal,encoding);
-      else if(kind==='xlsx'||kind==='docx'||kind==='pptx'){
+      if(kind==='text'||kind==='csv'){
+        const {openTextRecords}=loadSourceProviders();
+        source.provider=await openTextRecords(reader,signal,encoding);
+      }else if(kind==='xlsx'||kind==='docx'||kind==='pptx'){
+        const {openSourceArchive,openWorkbookSource,openWordSource,openPresentationSource}=loadSourceProviders();
         const archive=await openSourceArchive(reader,signal);source.archive=archive;
         source.provider=kind==='xlsx'?await openWorkbookSource(archive,reader.size,signal):kind==='docx'?await openWordSource(archive,reader.size,signal):await openPresentationSource(archive,reader.size,signal);
       }else if(kind==='image'){

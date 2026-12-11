@@ -15,6 +15,7 @@ const names = [
   "notificationprefs",
   "headerinfo",
   "exitresources",
+  "directopen",
   "loading",
   "tablifecycle",
   "excelbackground",
@@ -89,6 +90,12 @@ if(selected.includes('exitresources')){
   selected.splice(selected.indexOf('exitresources'),1);
   if(!selected.length)process.exit(0);
 }
+if(selected.includes('directopen')){
+  run(process.execPath,['--import','tsx','tests/directOpen.ts']);
+  selected.splice(selected.indexOf('directopen'),1);
+  if(!selected.length)process.exit(0);
+}
+if(selected.includes('all'))run(process.execPath,['--import','tsx','tests/directOpen.ts']);
 if(selected.some(name=>['loading','tablifecycle','all'].includes(name)))run(process.execPath,['--import','tsx','tests/previewResidencyUnit.ts']);
 if (selected.some(name => !['pdfoutline','pdfdest','pdfsources','pdflinks','pdfimmersive','texttools','imagetools'].includes(name)))
   run(process.execPath, ["--import", "tsx", "tests/unit.ts"]);

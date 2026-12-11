@@ -1,8 +1,6 @@
-import "./styles/index.css";
 import { defineAsyncComponent } from "vue";
 import type { PreviewModule } from "@/modules/types";
 import {codeExtensions} from '@shared/codeFormats';
-import {releaseSyntax} from './core/syntaxClient';
 export default {
   id: "text",
   extensions: [
@@ -23,5 +21,7 @@ export default {
   ],
   component: defineAsyncComponent(() => import("./index.vue")),
   sourceComponent: defineAsyncComponent(() => import('./components/LargeTextPreview.vue')),
-  closeFile:releaseSyntax,
+  closeFile: async (id: string) => {
+    (await import('./core/syntaxClient')).releaseSyntax(id);
+  },
 } satisfies PreviewModule;

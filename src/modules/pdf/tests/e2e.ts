@@ -365,7 +365,7 @@ const suite: Suite = async (c) => {
   await c.check(reopenedNotes,'closing document clears temporary notes',"document.querySelector('.pdf-notes').textContent.includes('0')&&!document.querySelector('.pdf-user-mark')");
   c.close(reopenedNotes);
   const tabbed=(await c.program.openPaths([c.fixture('document.pdf'),c.fixture('text.txt')],'tabs'))[0];
-  await c.check(tabbed,'tabbed PDF text ready',"!!document.querySelector('.pdf-page .pdf-text-layer[data-built=\"1\"] span')");
+  await c.check(tabbed,'tabbed PDF text ready',"document.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&!!document.querySelector('.pdf-page .pdf-text-layer[data-built=\"1\"] span')");
   await c.evaluate(tabbed,selectText);
   await c.click(tabbed,'.pdf-mark-highlight');
   await c.click(tabbed,'.tab .tab-name','text.txt');

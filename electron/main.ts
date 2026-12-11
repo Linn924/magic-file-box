@@ -71,6 +71,9 @@ let local: Session;
 export let settings: SettingsStore;
 let tray: Tray | undefined;
 let home: BrowserWindow | undefined;
+let homeCreating: Promise<BrowserWindow> | undefined;
+let markServicesReady: (() => void) | undefined;
+const servicesReady = new Promise<void>((resolve) => { markServicesReady = resolve; });
 let quitting = false;
 let closePrompt = false;
 let openQueue: Promise<unknown> = Promise.resolve();
@@ -83,6 +86,9 @@ const homeOnOpen = createHomeOnOpen({
   settings: () => settings.get(),
   save: (value) => updateSettings(value),
   hide: (win) => hideToTray(win),
+  hasTray: () => Boolean(tray),
+  ensureTray: () => ensureTray(),
+  ensureHome: async () => (quitting ? undefined : ensureHome(true)),
   quitting: () => quitting,
 });
 
@@ -103,39 +109,48 @@ function syncWindowBackgrounds(){
     if(!win.isDestroyed())win.setBackgroundColor(theme.background);
   }
 }
-function showWindows() {
-  const windows = BrowserWindow.getAllWindows();
-  if (!windows.length) void createHome();
+async function showWindows() {
+  if (quitting) return;
+  const createdHome = !home || home.isDestroyed() ? await ensureHome(false) : undefined;
+  if (quitting) return;
+  const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
   for (const win of windows) {
     if (win.isMinimized()) win.restore();
     win.show();
   }
-  windows.at(-1)?.focus();
+  const target = createdHome && !createdHome.isDestroyed()
+    ? createdHome
+    : home && !home.isDestroyed()
+      ? home
+      : windows.at(-1);
+  target?.focus();
 }
-function hideToTray(win:BrowserWindow) {
-  if (!tray) {
-    tray = new Tray(nativeImage.createFromPath(icon));
-    tray.setToolTip(DISPLAY_NAME);
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: "显示窗口", click: showWindows },
-        { label: "设置", click: () => { void openTraySettings(); } },
-        {
-          label: "退出软件",
-          click: () => {
-            quitting = true;
-            app.quit();
-          },
+function ensureTray() {
+  if (tray) return;
+  tray = new Tray(nativeImage.createFromPath(icon));
+  tray.setToolTip(DISPLAY_NAME);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "显示窗口", click: () => { void showWindows(); } },
+      { label: "设置", click: () => { void openTraySettings(); } },
+      {
+        label: "退出软件",
+        click: () => {
+          quitting = true;
+          app.quit();
         },
-      ]),
-    );
-    tray.on("double-click", showWindows);
-    tray.on("click", showWindows);
-  }
-  if(!win.isDestroyed())win.hide();
+      },
+    ]),
+  );
+  tray.on("double-click", () => { void showWindows(); });
+  tray.on("click", () => { void showWindows(); });
+}
+function hideToTray(win: BrowserWindow) {
+  ensureTray();
+  if (!win.isDestroyed()) win.hide();
 }
 async function openTraySettings(){
-  const win=home&&!home.isDestroyed()?home:await createHome();
+  const win = await ensureHome(false);
   if(win.isDestroyed()||quitting)return;
   if(win.isMinimized())win.restore();
   win.show();win.focus();
@@ -171,7 +186,7 @@ async function requestClose(win: BrowserWindow) {
     closePrompt = false;
   }
 }
-function createWindow(preview: boolean) {
+function createWindow(preview: boolean, inactive = false) {
   const theme=windowTheme(settings.get().theme,nativeTheme.shouldUseDarkColors);
   const win = new BrowserWindow({
     width: preview ? 1200 : 960,
@@ -207,19 +222,33 @@ function createWindow(preview: boolean) {
     }
   });
   win.on("closed", () => {
+    if (home === win) home = undefined;
     pendingPayloads.delete(id);
     payloads.delete(id);
     releaseWindow(id);
     forceClose.delete(win.id);
   });
   if (preview && settings.get().maximizePreview) win.maximize();
-  win.show();
+  if (inactive) win.showInactive();
+  else win.show();
   return win;
 }
-async function createHome() {
-  home = createWindow(false);
-  await home.loadURL("preview://local/index.html");
-  return home;
+function ensureHome(inactive = false): Promise<BrowserWindow> {
+  if (home && !home.isDestroyed()) return Promise.resolve(home);
+  if (homeCreating) return homeCreating;
+  const target = createWindow(false, inactive);
+  home = target;
+  homeCreating = (async () => {
+    try {
+      await target.loadURL("preview://local/index.html");
+    } catch (err) {
+      if (!quitting && !target.isDestroyed()) throw err;
+    } finally {
+      homeCreating = undefined;
+    }
+    return target;
+  })();
+  return homeCreating;
 }
 export async function openPaths(paths: string[], mode?: "tabs" | "windows",view?:PreviewFile['view']) {
   if (!paths.length) return [];
@@ -297,18 +326,18 @@ export function closePreview(win: BrowserWindow) {
 const owner = app.requestSingleInstanceLock();
 if (!owner) app.quit();
 app.on("second-instance", (_event, args) => {
-  void ready.then(() => {
-    const files = fileArguments(args);
-    if (files.length)
-      void enqueue(files).catch((e) =>
-        dialog.showErrorBox("无法打开", String(e)),
-      );
-    else showWindows();
-  });
+  const files = fileArguments(args);
+  if (files.length) {
+    void servicesReady
+      .then(() => enqueue(files))
+      .catch((e) => dialog.showErrorBox("无法打开", String(e)));
+  } else {
+    void ready.then(() => showWindows());
+  }
 });
 app.on("open-file", (event, file) => {
   event.preventDefault();
-  void ready
+  void servicesReady
     .then(() => enqueue([file]))
     .catch((e) => dialog.showErrorBox("无法打开", String(e)));
 });
@@ -351,8 +380,7 @@ export const ready = owner
       local = await createLocalSession(path.resolve(__dirname, "../dist"),fileSourceRouter);
       let printBusy:()=>boolean=()=>false;
       updates=setupUpdates(()=>settings.get().checkUpdatesOnStart,()=>opening>0||hasActiveOutputs()||hasActivePrintJobs()||printBusy()||hasPendingTransfers());
-      // 先把首页窗口显示出来并开始加载，其余只注册事件的服务在页面加载期间继续准备。
-      const homeLoading = createHome();
+      // 先注册轻量 IPC 服务，确保直开文件时无需等待主页即可创建预览窗口。
       setupPrinting(local);
       setupPdfExport();
       setupPdfResources();
@@ -428,10 +456,30 @@ export const ready = owner
         const win = BrowserWindow.fromWebContents(event.sender);
         if (win) win.close();
       });
-      const root = await homeLoading;
       const args = fileArguments(process.argv.slice(app.isPackaged ? 1 : 2));
-      if (args.length) await enqueue(args);
-      return root;
+      if (!args.length) {
+        markServicesReady?.();
+        return await ensureHome(false);
+      }
+      const openTask = enqueue(args);
+      markServicesReady?.();
+      let opened: BrowserWindow[] = [];
+      try {
+        opened = await openTask;
+      } catch (e) {
+        dialog.showErrorBox("无法打开", String(e));
+      }
+      if (quitting) return undefined;
+      const hasLivePreview = opened.some((win) => !win.isDestroyed());
+      if ((!home || home.isDestroyed()) && !tray) {
+        if (!hasLivePreview) {
+          return await ensureHome(false);
+        }
+        void ensureHome(true).catch((e) => {
+          if (!quitting) dialog.showErrorBox("主页加载失败", String(e));
+        });
+      }
+      return home && !home.isDestroyed() ? home : undefined;
     })
   : Promise.resolve(undefined);
 app.on("before-quit", (event) => {

@@ -20,7 +20,7 @@ flowchart LR
 | --- | --- |
 | [electron/main.ts](../electron/main.ts) | 初始化应用、协议和服务，处理文件打开、窗口创建、托盘、第二实例及退出 |
 | [electron/preload.ts](../electron/preload.ts) | 通过 contextBridge 暴露 localPreview，将受控操作与事件映射到 IPC |
-| [src/main.ts](../src/main.ts) | 交由 mount.ts 加载全局样式和对应窗口，界面加载失败时显示错误 |
+| [src/main.ts](../src/main.ts) | 加载全局基础样式并按窗口查询参数直接挂载对应界面，界面加载失败时显示错误 |
 | [src/App.vue](../src/App.vue) | 组装首页、标签栏、文件预览、设置、错误提示和更新通知 |
 | [useExclusive](../src/composables/useExclusive.ts) | 读取启动时专属状态，按已识别的方案加载对应组件 |
 | [shared/bridge.ts](../shared/bridge.ts) | DesktopBridge 的跨进程接口类型 |
@@ -156,7 +156,7 @@ Excel 的剪切引用检查先将两个端点归成几何边界，只有完整�
 
 文本源码搜索由 [sourceSearch.ts](../src/modules/text/core/sourceSearch.ts) 按匹配行保存累计计数，选中结果时才展开该行的字符范围。JSON 按格式化后的显示文本搜索；[highlight.ts](../src/modules/text/core/highlight.ts) 在原字符范围上合并语法标记、普通命中和当前命中，不改写源码。[index.vue](../src/modules/text/index.vue) 在跳转远处结果前挂载对应虚拟窗口，再按命中文字的实际位置定位，支持长换行行；新查询、关闭与卸载使旧导航失效。Markdown 排版查询继续使用渲染正文的搜索流程。
 
-`.log` 的 [LogFindAll.vue](../src/modules/text/components/LogFindAll.vue) 复用于普通查找浮窗和大型日志入口；[logSearch.ts](../src/modules/text/core/logSearch.ts) 按记录页扫描，跨显示分段保留短尾串，按原行聚合匹配次数与首个命中位置，不跨物理换行。普通日志使用当前解码后的行，大日志另开只读来源会话、每次读取最多 100 条记录，沿用来源所有权和修改检测，不占用阅读会话的游标。全文计数与列表存储分别处理：最多保留 10000 个匹配行及每行约 240 字符的片段，界面每页挂载 50 项。查询、编码变化与卸载通过 AbortController 和代次取消旧扫描；完成、失败、取消后关闭搜索来源并释放预览任务保留。公共 RecordPreview 只提供搜索插槽、可选大小写匹配及记录定位，日志算法和结果组件留在文本模块。
+`.log` 的 [LogFindAll.vue](../src/modules/text/components/LogFindAll.vue) 复用于普通与大型日志的可拖动查找浮窗，通过工具栏按钮或 `Ctrl+F` 打开；[logSearch.ts](../src/modules/text/core/logSearch.ts) 按记录页扫描，跨显示分段保留短尾串，按原行聚合匹配次数与首个命中位置，不跨物理换行。普通日志使用当前解码后的行，大日志另开只读来源会话、每次读取最多 100 条记录，沿用来源所有权和修改检测，不占用阅读会话的游标。全文计数与列表存储分别处理：最多保留 10000 个匹配行及每行约 240 字符的片段，界面每页挂载 50 项。查询、编码变化、关闭浮窗与卸载通过 AbortController 和代次取消旧扫描；完成、失败、取消后关闭搜索来源并释放预览任务保留。公共 RecordPreview 只提供搜索插槽、可选大小写匹配及记录定位，日志算法和结果组件留在文本模块。
 
 DOCX 通过 docx-preview 的 parseAsync/renderDocument 流程渲染。[core/outline.ts](../src/modules/word/core/outline.ts) 在解析后的内存模型中标记段落大纲级别和继承的标题样式，显式正文级别覆盖标题样式，样式循环被截断；标题标签不覆盖原书签。目录按标记映射到 Shadow DOM，长目录按可见行挂载。[useDocxNavigation.ts](../src/modules/word/composables/useDocxNavigation.ts) 管理查找浮窗、定位与活动章节，目录开关存于 PreviewFile.view.word，和临时列宽一起随会话卸载/移交；查询与命中节点仅属于当前组件。卸载清理计时器、滚动/键盘监听和动画帧。
 
@@ -266,7 +266,7 @@ PDF 的 [fileRange.ts](../src/modules/pdf/core/fileRange.ts) 适配 PDFDataRange
 
 ## 专属服务
 
-[electron/exclusive](../electron/exclusive) 在主进程验证 MFB1 格式的 Ed25519 签名 KEY，仅接受已登记的产品、方案和功能字段。输入长度上限为 4096 字符，不执行输入中的代码或地址。激活信息由 Windows safeStorage 加密保存于应用设置目录，启动时重新验签；当前进程的服务状态固定，更改或清除 KEY 在重启后生效。
+[electron/exclusive](../electron/exclusive) 在主进程验证 MFB1 格式的 Ed25519 签名 KEY，仅接受已登记的产品、方案和功能字段。输入长度上限为 4096 字符，不执行输入中的代码或地址。激活信息由 Windows safeStorage 加密保存于应用设置目录，并在首次查询、激活或清除时惰性读取并单次验签；当前进程的服务状态固定，更改或清除 KEY 在重启后生效。首页在可交互后异步查询专属状态，预览窗口不额外查询欢迎动效。
 
 客户端只包含 shared/exclusiveKey.ts 中的公钥。npm run exclusive:key -- init 为签发工具初始化本机 Windows 保护的私钥，默认存放于当前账户 AppData 的 MagicFileBoxIssuer 目录，不在仓库内；issue --subject user-id --out file.txt 签发 KEY。私钥不进入 Git 或安装包，Windows 保护的私钥文件依赖当前账户和机器，迁移或重装前需要保留可恢复的签发环境。当前方案离线、不绑定设备，KEY 可以转发，没有在线撤销机制；它用于确认签发来源，不能保证客户端无法被修改。
 
@@ -278,7 +278,7 @@ PDF 的 [fileRange.ts](../src/modules/pdf/core/fileRange.ts) 适配 PDFDataRange
 
 [SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 将外观、窗口与文件、打印、软件更新、专属服务连续排列在右侧内容滚动区，左侧导航只定位对应组首。弹窗外层不滚动，标题和底部说明固定；末组保留足够高度以支持组首定位。滚动与 ResizeObserver 同步当前分组，卸载时断开观察；导航位置仅保留在当前弹窗会话中，重新打开从外观组开始。代码外观编辑器仍通过文本模块入口懒加载，打开时禁用父弹窗，关闭后恢复入口焦点。
 
-[windows/homeOnOpen.ts](../electron/windows/homeOnOpen.ts) 管理打开文件后的主页行为：openHomeAction 为 ask（默认）、tray 或 keep，与 closeAction 独立。主进程在预览窗口加载完成、预览添加文件或 Markdown 本地链接交付后调用；整批一次决策，并发调用共用在途询问。只对仍可见的主页执行，复用托盘入口；未勾选记忆不持久化，退出中或询问期间设置已变更时放弃旧决策。取消选文件、取消多文件模式和整批初始读取检查失败不触发；模块后续解析报错仍由预览显示，不作为隐藏决策的依据。主页首次显示后才处理启动参数，避免初始显示覆盖隐藏动作。
+[windows/homeOnOpen.ts](../electron/windows/homeOnOpen.ts) 管理打开文件后的主页行为：openHomeAction 为 ask（默认）、tray 或 keep，与 closeAction 独立。主进程在预览窗口加载完成、预览添加文件或 Markdown 本地链接交付后调用；整批一次决策，并发调用共用在途询问。直接带文件参数启动时，主进程先注册轻量 IPC 服务并立即通过 `servicesReady` 与 `enqueue(args)` 创建并加载预览窗口（不等待主页 `loadURL`）：在 `tray` 模式下若存在可打开文件则仅创建托盘图标而延迟创建主页，直至用户通过托盘“显示窗口”/“设置”或空参数第二实例唤醒；若全部启动文件打开失败或取消多文件选择，则回退创建可见主页；在 `keep`/`ask` 模式下在预览创建后以后台非抢占焦点方式补建主页。`second-instance` 与 `open-file` 携带文件时仅等待 `servicesReady` 并串行排入 `openQueue`，不阻塞于主页加载。只对仍可见的主页隐藏或询问（`ask` 首次直开按需补建主页后询问），未勾选记忆不持久化，退出中或询问期间设置已变更时放弃旧决策。取消选文件、取消多文件模式和整批初始读取检查失败不触发；模块后续解析报错仍由预览显示，不作为隐藏决策的依据。
 
 [updates](../electron/updates) 包含更新状态机、electron-updater 驱动和重启协调。更新使用独立网络 session；下载与校验后，RestartCoordinator 检查窗口、未保存修改、在途输出和打印等状态。取消或失败解除界面冻结，普通退出不自动安装。electron-updater 与 builder-util-runtime 只在首次检查或下载更新时读取，启动阶段仅保留轻量驱动包装；检查、下载、取消和安装仍转发到同一驱动实例。当前源码采用匿名 GitHub Release 源，没有私有仓库认证通道；更新可访问性取决于发布源，版本比较不执行降级。
 
@@ -290,7 +290,7 @@ UpdateCenter 通过 [releaseNotes.ts](../src/components/updates/releaseNotes.ts)
 
 ## 样式与交互组织
 
-[styles/index.css](../src/styles/index.css) 是全局样式顺序入口：reset → tokens → base → 应用/组件样式。tokens 定义明暗主题变量，app 管理首页、标签及沉浸布局，components 管理公共操作栏、预览、状态与设置。格式样式由各模块 index.ts 引入 styles/index.css，组件自身也可使用局部样式。
+[styles/core.css](../src/styles/core.css) 是窗口首屏样式入口（reset → tokens → base → states/toolbar/popups），[styles/preview.css](../src/styles/preview.css) 随 [PreviewWorkspace.vue](../src/components/preview/PreviewWorkspace.vue) 仅在 `?preview=1` 窗口加载，首页与设置样式分别随 [HomeView.vue](../src/components/app/HomeView.vue)、[SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 按需引入，打印面板样式位于 [print-panel.css](../src/components/printing/print-panel.css)。格式样式由各模块异步组件（`index.vue` 与大文件组件）按需引入，不再在模块注册入口静态捆绑；[src/main.ts](../src/main.ts) 直接按窗口模式动态挂载对应界面（`?preview=1` 并行预加载 PreviewWorkspace），[UpdateNoticeHost.vue](../src/components/updates/UpdateNoticeHost.vue) 保留轻量更新状态与通知监听，收到通知后再懒加载完整更新组件。tokens 定义明暗主题变量，app 管理首页、标签及沉浸布局，components 管理公共操作栏、预览、状态与设置。
 
 文件迁移保留了原级联顺序。Word/PPT 内容隔离于应用主题；表格已有样式和图片本身颜色不由全局暗色主题改写。字体、CSS 和尺寸改变可能影响虚拟行高与阅读锚点，相关处理仍属于各模块。
 
@@ -320,7 +320,7 @@ PreviewTab 进入沉浸全屏时保存阅读状态，保持当前显示模式和
 
 | 源码或工具 | 产物与用途 |
 | --- | --- |
-| [build-electron.ts](../scripts/build-electron.ts) | esbuild 将 main/preload 打成 electron-dist/main.cjs 和 preload.cjs，构建后的相对资源位置保持稳定 |
+| [build-electron.ts](../scripts/build-electron.ts) | esbuild 将 main/preload 及大文件按需解析入口打成带名称压缩的 electron-dist/main.cjs、preload.cjs 与按需加载的 sourceProviders.cjs，同时外置 electron、electron-updater 与 builder-util-runtime |
 | [vite.config.ts](../vite.config.ts) | 编译 Vue、CSS、动态导入和 Worker，产物进入 dist/ |
 | [copy-assets.ts](../scripts/copy-assets.ts) | 将 PDF 离线字体、CMap、WASM 资源与许可说明放入 dist/ |
 | [icon.ts](../scripts/icon.ts)、[associations.ts](../scripts/associations.ts) | 图标与 NSIS Open With 注册资源 |

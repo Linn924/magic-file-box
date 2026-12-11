@@ -1,0 +1,7 @@
+/* Preview workspace styles loaded only in ?preview=1 windows. */
+@import './app/tabs.css';
+@import './components/actions.css';
+@import './app/tab-items.css';
+@import './components/preview.css';
+@import './components/footer.css';
+@import './app/immersive.css';

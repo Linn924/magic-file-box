@@ -24,6 +24,7 @@
     "test:fixtures": "tsx scripts/fixtures.ts",
     "test:package": "tsx tests/package.ts",
     "bench": "tsx scripts/bench.ts",
+    "bench:startup": "tsx tests/startupBench.ts",
     "bench:ui": "npm test -- --suite bench",
     "verify:update": "tsx scripts/verify-update.ts",
     "exclusive:key": "tsx scripts/exclusive-key.ts",
@@ -74,6 +75,7 @@
       "dist/**/*",
       "electron-dist/main.cjs",
       "electron-dist/preload.cjs",
+      "electron-dist/sourceProviders.cjs",
       "assets/**/*",
       "package.json"
     ],

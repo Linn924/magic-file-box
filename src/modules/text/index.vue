@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import "./styles/index.css";
 import { computed, ref, shallowRef, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import type { PreviewProps } from "@/modules/types";
 import { usePreview } from "./composables/usePreview";
 import { createSafeResizeObserver } from "@/utils/safeResizeObserver";
-import textModule from "./";
 import {renderTextLine,renderSyntaxLine} from './core/highlight';
 import {indexSourceMatchesAsync,sourceMatchAtAsync,type SourceSearchIndex} from './core/sourceSearch';
 import {codeFolds} from './core/folding';

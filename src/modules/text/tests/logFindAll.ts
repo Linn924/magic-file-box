@@ -11,15 +11,22 @@ const suite:Suite=async c=>{
     rows[100]='x'.repeat(32766)+'needle';
     writeFileSync(c.fixture(name),rows.join('\r\n'));
     const before=digest(name),win=await c.open(name);
-    const input=large?'.log-search-input':'.text-search-input';
+    const input='.text-search-input';
     async function query(value:string){await c.evaluate(win,`(()=>{const input=document.querySelector('${input}');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);}
     try{
-      if(!large)await c.click(win,'.text-search-toggle');
+      await c.click(win,'.text-search-toggle');
+      await c.check(win,'log floating panel open '+large,"!!document.querySelector('.preview-floating-panel .text-search-input')");
       await query('needle');
       await c.check(win,'log Find All enabled '+large,"!!document.querySelector('.log-find-all-run')&&!document.querySelector('.log-find-all-run').disabled");
       await c.click(win,'.log-find-all-run');
       await c.check(win,'whole log count and matching lines '+large,"document.querySelector('.log-find-all-status')?.textContent.includes('查找完成 · 4 处匹配，3 个匹配行')");
       await c.check(win,'line snippets and repeated occurrences '+large,"document.querySelector('[data-log-line=\"11\"]')?.textContent.includes('2 处')&&document.querySelectorAll('.log-find-all-list li').length===3");
+      if(large){
+        await c.click(win,'.text-find-next');
+        await c.check(win,'next button selects first match row '+large,"document.querySelector('[data-log-line=\"11\"]')?.getAttribute('aria-current')==='true'");
+        await c.click(win,'.text-find-previous');
+        await c.check(win,'previous button wraps to last match row '+large,"document.querySelector('[data-log-line=\"45001\"]')?.getAttribute('aria-current')==='true'");
+      }
       await c.click(win,`[data-log-line="${large?45001:501}"]`);
       const visible=large?"(()=>{const mark=[...document.querySelectorAll('.source-scroll mark')].find(e=>e.textContent==='NEEDLE');if(!mark)return false;const r=mark.getBoundingClientRect(),b=document.querySelector('.source-scroll').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom;})()":"document.querySelector('.text-current-hit')?.textContent==='NEEDLE'&&document.querySelector('.text-current-hit')?.closest('[data-line]')?.dataset.line==='501'";
       await c.check(win,'click distant log match reveals content '+large,visible);
@@ -37,8 +44,10 @@ const suite:Suite=async c=>{
       await c.click(win,'.log-find-all-run');
       await c.check(win,'no matches completes '+large,"document.querySelector('.log-find-all-status')?.textContent.includes('查找完成 · 0 处匹配，0 个匹配行')");
       if(large){
+        await c.click(win,'.search-close');
+        await c.check(win,'close large log search clears panel and query',"!document.querySelector('.preview-floating-panel')&&!document.querySelector('.source-scroll mark')");
         await c.evaluate(win,"window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}))");
-        await c.check(win,'large log Ctrl F focuses query',"document.activeElement?.classList.contains('log-search-input')");
+        await c.check(win,'large log Ctrl F opens floating panel and focuses input',"document.activeElement?.classList.contains('log-search-input')");
         await query('row');await c.click(win,'.log-find-all-run');
         await c.click(win,'.log-find-all-cancel');
         await c.check(win,'cancel keeps reading and marks incomplete',"document.querySelector('.log-find-all-status')?.textContent.includes('已取消')&&!!document.querySelector('.source-record')");
@@ -70,6 +79,7 @@ const suite:Suite=async c=>{
   writeFileSync(c.fixture(brokenName),Buffer.concat([Buffer.from('needle\n'+('ordinary row '+'x'.repeat(100)+'\n').repeat(46000)),Buffer.from([255])]));
   const before=digest(brokenName),broken=await c.open(brokenName);
   try{
+    await c.click(broken,'.text-search-toggle');
     await c.evaluate(broken,"(()=>{const e=document.querySelector('.log-search-input');e.value='needle';e.dispatchEvent(new Event('input',{bubbles:true}));})()");
     await c.click(broken,'.log-find-all-run');
     await c.check(broken,'read failure preserves partial log results',"document.querySelector('.log-find-all-status')?.textContent.includes('查找未完成')&&document.querySelector('.log-find-all-list button')?.dataset.logLine==='1'&&!!document.querySelector('.source-record')");

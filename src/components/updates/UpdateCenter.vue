@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {computed,watch,ref} from 'vue';
+import type {UpdateState} from '@shared/updates';
 import {useUpdates} from '@/composables/useUpdates';
 import {releaseNotesText} from './releaseNotes';
 import {useNotificationTimeout} from '@/composables/useNotificationTimeout';
 import NotificationCloseButton from '@/components/ui/NotificationCloseButton.vue';
 import PopupTransition from '@/components/ui/PopupTransition.vue';
-const props=defineProps<{notice?:boolean;suppressed?:boolean}>();const {state,visible,pending,act}=useUpdates(props.notice,()=>!props.suppressed);
+const props=defineProps<{notice?:boolean;suppressed?:boolean;initialVisible?:boolean;initialState?:UpdateState}>();
+const {state,visible,pending,act}=useUpdates(props.notice,()=>!props.suppressed,props.initialVisible,props.initialState);
 watch(()=>props.suppressed,value=>{if(value)visible.value=false;});
 const busy=computed(()=>['checking','downloading','installing'].includes(state.value.phase)),downloadable=computed(()=>state.value.phase==='available'||state.value.phase==='error'&&state.value.retry==='download');
 const mb=(n:number)=>(n/1024/1024).toFixed(1)+' MB';

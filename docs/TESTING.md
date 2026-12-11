@@ -149,6 +149,15 @@ npm test -- --suite exitresources
 
 外部通过 Windows CIM 按主 PID、应用上报 PID、父子关系和创建时间记录真实主进程、渲染/GPU/辅助进程。主进程正常结束后首次检查与 5 秒复查均不得有残留；再对所有源样例执行 .NET FileShare.None 独占只读打开，并逐项核对 SHA256。源标记文字不得出现在独立配置目录的普通小文件中。结果写入 `outputs/verification/exit-resources*.json`，包括退出耗时、进程身份、工作集、退出前/期间资源统计和磁盘文件清单。
 
+### directopen：文件直开优先预览与懒建主页
+
+```powershell
+npm test -- --suite directopen
+# 运行资源对应当前源码时可加 --skip-build。
+```
+
+`tests/directOpen.ts` 与 `tests/directOpen.entry.ts` 以独立进程验证带文件参数直接启动的五类行为：`tray` 模式下直开成功不提前创建主页、关闭预览保持托盘驻留并通过托盘“显示窗口”与“设置”懒创建主页、`tray` 模式下全部文件失败回退创建可见主页、`keep` 与 `ask` 模式下预览窗口先于主页创建且 `ask` 仍只询问一次、以及启动期间到达的 `second-instance` 串行排入同一队列且不丢失或重复文件。
+
 `will-quit` 发生时异步句柄关闭计数可能尚未递减，不能据此判定退出后泄漏；最终以外部进程消失与独占打开通过为准。工作集总和可能重复统计共享页，不代表整机可用内存变化，也不测量 Windows 待机文件缓存。偏好、Chromium 运行时文件、字典或已有更新包不要求退出时删除；内存预览会话不得随配置重启恢复。此专项不执行真实安装、升级、实体打印或全量模块回归，原生未保存确认框使用测试返回值。
 
 需要单独复验某组时，可运行 `node --import tsx tests/exitResources.ts --cases reading,parsing,source-read,password`；`restart-clean` 与 `multi-cache` 需在同次进程中按顺序运行，以复用刚退出的配置。
@@ -247,7 +256,7 @@ npm test -- --skip-build --suite pdfimmersive,pdfsources,pdflinks,printing
 
 ### text / image
 
-`npm test -- --suite logfindall` 验证 `.log` 查找全部。logSearchUnit 覆盖 UTF-8/UTF-16、字面查询、大小写、同一行计数、跨记录页和 32 KiB 显示分段、非重叠匹配、结果保留上限、取消与读取失败。logFindAll 使用普通日志及超过 4 MiB 的真实日志样例验证完整计数、行列表、远处与跨分段点击定位、无匹配、换词取消、取消后重查、切换编码清理、超过 10000 行仍统计全文、50 行分页与窗口关闭后来源会话/句柄释放；另以尾部编码损坏样例检查未完成状态、保留结果及继续定位。正常窗口与 720×520/125%/深色窗口检查列表文字不重叠并保存截图，核对源文件 SHA256。相关回归选择 text 和大文件记录专项，不代表安装版本已更新。
+`npm test -- --suite logfindall` 验证 `.log` 查找全部。logSearchUnit 覆盖 UTF-8/UTF-16、字面查询、大小写、同一行计数、跨记录页和 32 KiB 显示分段、非重叠匹配、结果保留上限、取消与读取失败。logFindAll 使用普通日志及超过 4 MiB 的真实日志样例通过工具栏查找浮窗验证完整计数、行列表、上下定位、远处与跨分段点击定位、无匹配、换词取消、取消后重查、切换编码清理、超过 10000 行仍统计全文、50 行分页与关闭浮窗/窗口后来源会话和句柄释放；另以尾部编码损坏样例检查未完成状态、保留结果及继续定位。正常窗口与 720×520/125%/深色窗口检查列表文字不重叠并保存截图，核对源文件 SHA256。相关回归选择 text 和大文件记录专项，不代表安装版本已更新。
 
 新增 `pdfdest`、`texttools`、`imagetools` 为独立专项，单独选择这些套件（含 pdfoutline）时不执行无关基础单测。`npm test -- --suite pdfdest,texttools,imagetools` 先编译当前源码，再分别验证：同页 XYZ/FitH/命名目录定位、正文滚动章节选中、缩放/双页/旋转；虚拟文本跳行、折叠与隐藏结果搜索、查询取消和非法行号；常见 EXIF、旋转后真实像素取样、大图预览像素标识及来源会话释放。文本与图片单测分别位于模块 readingToolsUnit.ts、toolsUnit.ts，覆盖真实语法字符串/正则屏蔽、缩进、协作取消，以及恶意 EXIF 偏移和旋转坐标。保留所有源样例字节与原有 SHA256 门禁。
 
@@ -308,9 +317,15 @@ npm test -- --suite immersive,visual,bulk
 
 ## 性能方法与验收边界
 
-`npm run bench` 做库级测量；`npm test -- --suite bench` 测 Electron 打开→ready。PDF 全链路场景：invoice-50、long-500、scan-12、dense-20、windows-6、print-10。用 FILE_PREVIEW_PERF_SCENARIO 指定所需场景，FILE_PREVIEW_PERF_PHASE 控制输出文件；保持相同样例、脚本和后台节流策略。保存原基线，避免覆盖已交付历史结果。
+`npm run bench` 做库级测量；`npm run bench:startup` 测进程冷启动与二次实例打开耗时（覆盖首页冷启、直开 `text.txt`/`document.pdf`、已有实例再打开文件，默认每种场景采样 7 次、使用独立测试 profile 且固定 `checkUpdatesOnStart: false`、可通过 `--open-home-action keep|tray|ask` 切换打开文件后主页策略，分别记录 `whenReady`、窗口显示事件、Chromium paint 与首次观测 rAF、`dom-ready`、首页可操作及预览 `ready`，结果写入 `outputs/bench/startup-*.json`；未清空系统缓存，不代表系统冷缓存或安装后首次运行）；`npm test -- --suite bench` 测 Electron 打开→ready。PDF 全链路场景：invoice-50、long-500、scan-12、dense-20、windows-6、print-10。用 FILE_PREVIEW_PERF_SCENARIO 指定所需场景，FILE_PREVIEW_PERF_PHASE 控制输出文件；保持相同样例、脚本和后台节流策略。保存原基线，避免覆盖已交付历史结果。
 
 每 50 ms 采样 Electron 主/渲染/GPU/工具进程工作集之和；开窗单次、切换/打印准备中位数、缩放含固定 250 ms 等待，不是精确显存、瞬时峰值或大样本统计。批量十份等待 60 秒，不以常规 16 秒 UI 轮询当性能门槛。参考回归门槛：耗时 ≤ 基线×1.3+100 ms，工作集 ≤ 基线×1.25+64 MB；功能通过不替代超门槛调查，不修改阈值来通过。
+
+启动基准 schemaVersion=2：动画帧字段使用 `firstObservedAnimationFrame` 命名，表示 `dom-ready` 后测量脚本首次观察到的 rAF 回调，不代表实际屏幕首帧；`firstPaint`/`firstContentfulPaint` 为 Chromium paint 指标。测试窗口统一关闭后台节流及遮挡暂停，避免桌面其他窗口覆盖时 rAF 停顿导致超时；这是测试策略，产品的后台策略保持原样。仅比较相同脚本哈希和测量策略的数据，旧版基准不可直接用于新版收益结论。
+
+报告记录源码清单、运行产物清单及测量脚本的 SHA256，并核对测量前后指纹一致；资源可达清单包含动态导入，不作为首页实际加载量。可用 `--app-root <源码及运行资源目录> --source-ref <提交号>` 测量独立历史快照，当前执行器与样例保持相同。失败时写出带 `complete:false` 的报告，保留此前完成场景的数据，不将其当作完成结果。结果、历史快照和测试 profile 均位于忽略目录；不使用真实用户设置。
+
+2026-12-11 同环境对照：以 `2f34eb3` 源码快照重建基线，使用相同依赖、样例、schemaVersion=2 测量脚本、`openHomeAction=keep` 和关闭启动更新配置，每场景各 7 次。基线/候选中位数（毫秒）分别为：首页可操作 589.6/554.9，文本直开 ready 1445.2/847.5，PDF 直开 ready 1462.5/976.4，已有实例打开文本 783.6/740.8、PDF 866.1/846.2。主要观察到文件直开改善；首页及已有实例的较小变化不作为稳定收益承诺。原始报告为 `outputs/bench/startup-finish-baseline-1796977006606.json`、`startup-finish-candidate-1796976845050.json`，两份脚本哈希一致，报告保留波动与产物指纹；非系统冷缓存、安装后首启或所有设备的性能结论。
 
 未完成/遮挡停帧/失败运行不作为通过数据。真实驱动、纸盒、出纸、完整字体/语言/扫描件形态、Windows 多显示器 DPI 不是自动套件的覆盖承诺。
 
@@ -426,6 +441,8 @@ npm run test:package
 实际安装、卸载方式与目标目录按当前任务授权决定。验收时核对 EXE、版本和应用载荷，不能用已安装旧软件验收新源码；实体打印需要对应任务授权和可用环境，模拟结果不代表实际出纸。
 
 ## 专属激活与产品标识
+
+`tests/exclusive.entry.ts` 先提取并移除测试用位置参数，再加载应用入口；KEY fixture JSON 只供签发测试读取，不进入文件直开路由，避免主页询问阻塞测试。
 
 npm run test:exclusive 验证签名与输入边界、产品/方案/功能白名单、加密持久化、保存后当前进程不变、跨进程重启生效及恢复标准服务。Electron 验证使用仅在测试构建中替换的随机公钥；生产构建不提供环境变量或 IPC 换钥入口，不读取测试私钥。测试覆盖设置输入、错误提示、重启、组件释放、重载和减少动态效果；生成的测试签发私钥仅位于忽略的 .test-build 并在运行结束后移除。
 

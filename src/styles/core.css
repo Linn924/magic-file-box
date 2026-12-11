@@ -1,0 +1,7 @@
+/* Core styles shared across Home, Preview, PrintPanel, and PrintView. */
+@import './reset.css';
+@import './tokens.css';
+@import './base.css';
+@import './components/states.css';
+@import './components/toolbar.css';
+@import './components/popups.css';

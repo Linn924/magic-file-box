@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@/styles/components/settings.css';
 import type { Settings } from "@shared/contracts";
 import UpdateCenter from '@/components/updates/UpdateCenter.vue';
 import ToolbarIcon from '@/components/ui/ToolbarIcon.vue';

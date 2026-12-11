@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import './print-panel.css';
 import { onMounted, onBeforeUnmount, ref, watch, toRaw, computed } from "vue";
 import type { PreviewFile } from "@shared/contracts";
 import type { Printer } from "@shared/printing";
