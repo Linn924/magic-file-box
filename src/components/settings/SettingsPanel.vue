@@ -91,6 +91,21 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
                 <option value="system">跟随系统</option>
               </select>
             </div>
+            <div class="setting-row">
+              <label for="soft-dark-paper">黑夜模式柔化文档纸面</label
+              ><input
+                id="soft-dark-paper"
+                type="checkbox"
+                :checked="settings.softDarkPaper"
+                aria-describedby="soft-dark-paper-help"
+                @change="
+                  emit('change', {
+                    softDarkPaper: ($event.target as HTMLInputElement).checked,
+                  })
+                "
+              />
+            </div>
+            <p id="soft-dark-paper-help" class="settings-help">黑夜模式下轻度降低 PDF、Word、PPT 纸张与 Excel 未着色单元格亮度，保留原有彩色填充与打印原色。</p>
             <CodeAppearanceSettings :value="settings.codeAppearance"/>
             <div class="setting-row">
               <label for="notification-duration">消息通知</label>

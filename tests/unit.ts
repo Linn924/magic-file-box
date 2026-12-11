@@ -88,6 +88,10 @@ assert.equal(normalizeSettings({openHomeAction:null as never}, {...defaults,open
 assert.equal(normalizeSettings({ defaultZoom: NaN }).defaultZoom, 100);
 assert.equal(normalizeSettings({ defaultZoom: 0 }).defaultZoom, 25);
 assert.equal(normalizeSettings({ theme: "dark" }).theme, "dark");
+assert.equal(normalizeSettings({}).softDarkPaper, true);
+assert.equal(normalizeSettings({ softDarkPaper: false }).softDarkPaper, false);
+assert.equal(normalizeSettings({ softDarkPaper: "yes" as never }).softDarkPaper, true);
+assert.equal(normalizeSettings({ softDarkPaper: null as never }, { ...defaults, softDarkPaper: false }).softDarkPaper, false);
 assert.equal(normalizeSettings({}).printEntry, "all");
 assert.equal(normalizeSettings({ printEntry: "none" }).printEntry, "none");
 assert.equal(

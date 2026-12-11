@@ -62,7 +62,7 @@ electron/main.ts 仍持有应用和窗口的总调度，并非所有窗口逻辑
 
 | 位置 | 主要内容与调用关系 |
 | --- | --- |
-| [components/app](../src/components/app) | HomeView、TabStrip 及其入口；标签栏负责几何测量、真实滚动和事件转发 |
+| [components/app](../src/components/app) | HomeView、TabStrip 及其入口；首页提供右上角悬浮主题切换与设置入口、拖放区及 `Ctrl+O`/`Ctrl+,` 快捷键；标签栏负责几何测量、真实滚动和事件转发 |
 | [components/ui](../src/components/ui) | ToolButton、ToolbarIcon 等基础控件，供各格式复用 |
 | [components/preview](../src/components/preview) | PreviewTab、缩放/适配/页码和 PreviewPanel 浮窗；PreviewTab 负责模块选择与加载 |
 | [components/settings](../src/components/settings) | 设置界面，通过文本模块公开入口懒加载代码外观编辑器 |
@@ -292,13 +292,13 @@ UpdateCenter 通过 [releaseNotes.ts](../src/components/updates/releaseNotes.ts)
 
 [styles/core.css](../src/styles/core.css) 是窗口首屏样式入口（reset → tokens → base → states/toolbar/popups），[styles/preview.css](../src/styles/preview.css) 随 [PreviewWorkspace.vue](../src/components/preview/PreviewWorkspace.vue) 仅在 `?preview=1` 窗口加载，首页与设置样式分别随 [HomeView.vue](../src/components/app/HomeView.vue)、[SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 按需引入，打印面板样式位于 [print-panel.css](../src/components/printing/print-panel.css)。格式样式由各模块异步组件（`index.vue` 与大文件组件）按需引入，不再在模块注册入口静态捆绑；[src/main.ts](../src/main.ts) 直接按窗口模式动态挂载对应界面（`?preview=1` 并行预加载 PreviewWorkspace），[UpdateNoticeHost.vue](../src/components/updates/UpdateNoticeHost.vue) 保留轻量更新状态与通知监听，收到通知后再懒加载完整更新组件。tokens 定义明暗主题变量，app 管理首页、标签及沉浸布局，components 管理公共操作栏、预览、状态与设置。
 
-文件迁移保留了原级联顺序。Word/PPT 内容隔离于应用主题；表格已有样式和图片本身颜色不由全局暗色主题改写。字体、CSS 和尺寸改变可能影响虚拟行高与阅读锚点，相关处理仍属于各模块。
+文件迁移保留了原级联顺序。Word/PPT 内容隔离于应用主题；表格已有样式和图片本身颜色不由全局暗色主题改写；`Settings.softDarkPaper`（默认开启）在黑夜模式下对预览区的 PDF/Word/PPT 纸面与 Excel 未着色单元格做轻度降亮柔化（打印/导出与已着色单元格保持原色）。全站按钮、标签、目录与列表项统一复用 `--hover-bg` / `--active-bg` / `--row-hover` 与柔和的 `--hit-bg` / `--paper-hit-bg` 搜索高亮语义变量。字体、CSS 和尺寸改变可能影响虚拟行高与阅读锚点，相关处理仍属于各模块。
 
 base.css 为普通按钮提供居中的 Flex 内容区和一致行高；固定高度的操作按钮不再叠加挤压文字的上下内边距。导航及菜单显式保持左对齐，长工作表和打印文件按钮在内部文字容器省略。关闭和标签添加按钮复用 ToolbarIcon，避免字符图标的字体基线差异。tokens.css 定义明暗输入底色、边框与下拉箭头；原生 input/select/textarea 按自身可用、readonly 和 :disabled 状态计算 --field-bg/--field-border/--field-text，模块只引用状态变量，禁用 fieldset 的后代也采用相同状态。单行字段上下内边距对称，下拉箭头位于垂直中心；多行内容保持原编辑行高。
 
 [PopupTransition](../src/components/ui/PopupTransition.vue) 包装实际 v-if 节点，设置、代码外观、公共 PreviewPanel 与 Excel 编辑/确认弹窗采用 240 ms 展开、180 ms 收拢。popups.css 用中心裁剪产生两像素细线，再展开/收拢到中心点，不改变实际布局测量与浮窗位置；离场节点在保留动画的同时设为 inert/aria-hidden，动画取消或结束时还原，现有关闭回调和资源释放仍按原生命周期执行。通知采用 220 ms 水平滑动与高度收拢，通知容器同步调整间隔，避免余下卡片突然跳位；横向裁剪防止临时水平滚动条。prefers-reduced-motion 简化动画，不保留不可见遮罩或动画计时器。
 
-PreviewPanel 将浮窗挂到所属标签的 floating-tools 层，位置与查询保留在会话中。TabStrip 测量固有标签宽度，分别处理未溢出和有横向滚动条的布局；沉浸与演示隐藏整条标签区域。
+PreviewPanel 将浮窗挂到所属标签的 floating-tools 层，支持标题栏拖动与右/左/下/右下角拖拽缩放（受预览可视区域边界约束，且支持日志查找全部列表随高度自适应展开），位置与查询保留在会话中。TabStrip 测量固有标签宽度，分别处理未溢出和有横向滚动条的布局；沉浸与演示隐藏整条标签区域。
 
 PDF 目录自动揭示选中项时只调整条目滚动区域，并在上下边缘保留 4 CSS px，避免非整数缩放的像素舍入裁掉选中行或连带滚动父区域；nextTick 后复核选中键，放弃过时定位。
 

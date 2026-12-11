@@ -83,7 +83,7 @@ const suite: Suite = async (c) => {
     "document.querySelector('.word-host').shadowRoot.querySelectorAll('.column-resize-handle').length>0",
   );
   c.close(pages);
-  const tabs=(await c.program.openPaths([c.fixture('document.docx'),c.fixture('text.txt')],'tabs'))[0];await c.check(tabs,'Word tab resize ready',"!!document.querySelector('.word-host')?.shadowRoot?.querySelector('.column-resize-handle')");
+  const tabs=(await c.program.openPaths([c.fixture('document.docx'),c.fixture('text.txt')],'tabs'))[0];await c.check(tabs,'Word tab resize ready',"document.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&!!document.querySelector('.word-host')?.shadowRoot?.querySelector('.column-resize-handle')");
   await checkResize(c,tabs,"document.querySelector('.word-host').shadowRoot.querySelector('.column-resize-handle')","document.querySelector('.word-host').shadowRoot.querySelector('td').getBoundingClientRect().width");
   const width=await c.evaluate<number>(tabs,"document.querySelector('.word-host').shadowRoot.querySelector('td').getBoundingClientRect().width");
   await c.click(tabs,'.tab .tab-name','text.txt');await evictInactivePreviews(c,tabs);await c.click(tabs,'.tab .tab-name','document.docx');

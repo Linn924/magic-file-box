@@ -51,8 +51,8 @@
 }
 :where(.excel) th,
 :where(.excel) td {
-  border-right: 1px solid #e6eaf0;
-  border-bottom: 1px solid #e6eaf0;
+  border-right: 1px solid var(--excel-grid-line);
+  border-bottom: 1px solid var(--excel-grid-line);
   padding: 9px 13px;
   white-space: pre;
   max-width: 440px;
@@ -61,9 +61,9 @@
   min-width: 95px;
 }
 :where(.excel) th {
-  background: #f5f7fa;
+  background: var(--well);
   font-weight: 500;
-  color: #8a96a7;
+  color: var(--muted);
 }
 :where(.excel) thead th {
   position: sticky;
@@ -80,7 +80,8 @@
    and punches holes in dark theme. Indicate the row on the header only. */
 :where(.excel) tbody tr:hover > th:first-child,
 .spreadsheet tbody tr:hover > th:first-child {
-  background: #d9e4f7;
+  background: var(--active-bg);
+  color: var(--text);
 }
 :where(.excel) footer {
   padding: 9px 15px;
@@ -121,15 +122,16 @@
   min-width: 0;
   max-width: none;
   padding: 0 4px;
-  border: 1px solid #dde2e8;
+  border: 1px solid var(--excel-grid-line);
   overflow: hidden;
   text-overflow: clip;
   line-height: 1.15;
 }
 .spreadsheet thead th {
   height: 28px;
-  background: #f1f3f6;
-  color: #7c889a;
+  background: var(--well);
+  color: var(--muted);
+  border-color: var(--line);
   text-align: center;
   font-family: "Segoe UI", sans-serif;
   font-size: 11px;
@@ -140,14 +142,15 @@
   min-width: 46px;
   max-width: 46px;
   text-align: center;
-  background: #f1f3f6;
+  background: var(--well);
+  border-color: var(--line);
   font-family: "Segoe UI", sans-serif;
   font-size: 11px;
-  color: #7c889a;
+  color: var(--muted);
 }
-/* Cells keep their fill (inline Excel style or white). No hover tint. */
+/* Cells keep their fill (inline Excel style or paper var). No hover tint. */
 .spreadsheet td {
-  background: white;
+  background: var(--excel-cell-bg);
 }
 .spreadsheet td span {
   white-space: inherit;
@@ -179,13 +182,16 @@
 .sheets {
   border-color: var(--line);
 }
-.sheets button {
-  background: var(--bg);
+.sheets button:hover {
+  background: var(--hover-bg);
+  border-color: var(--hover-border);
   color: var(--text);
 }
 .sheets .active {
-  background: var(--well);
+  background: var(--active-bg);
+  border-color: var(--active-border);
   color: var(--accent);
+  font-weight: 600;
 }
 .table-wrap {
   background: var(--panel);
@@ -273,21 +279,21 @@
 .excel-editor-bar small{flex-basis:100%;color:var(--muted);font-size:11px}
 .excel-edit-error,.excel-edit-status{margin:0;padding:5px 10px;font-size:12px;overflow-wrap:anywhere}.excel-edit-error{color:var(--danger)}
 .excel-selected-cell{outline:2px solid var(--accent);outline-offset:-2px}
-.spreadsheet td.excel-range-cell{box-shadow:inset 0 0 0 999px #0f6cbd20}
+.spreadsheet td.excel-range-cell{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 16%,transparent)}
 .spreadsheet:has(.excel-selected-cell){user-select:none}.spreadsheet .excel-inline-input{user-select:text}
 .excel-selection-summary{padding:2px 8px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .excel-text-box{display:block}.excel-text-rotated{display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%}
 .spreadsheet tbody th,.spreadsheet td.excel-range-cell{position:relative}.row-resize-handle{position:absolute;bottom:0;left:0;right:0;height:6px;cursor:row-resize;z-index:10}.row-resize-handle:hover{background:var(--accent)}.excel-fill-handle{position:absolute;bottom:0;right:0;width:7px;height:7px;background:var(--accent);border:1px solid var(--panel);cursor:crosshair;z-index:6}
-.excel-grid-menu{position:fixed;z-index:125;width:226px;border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--panel);color:var(--text);box-shadow:0 4px 18px #0003}.excel-grid-menu button{display:block;width:100%;text-align:left;padding:7px 8px;background:transparent;border:0;color:inherit;border-radius:3px;font-size:12px}.excel-grid-menu button:hover,.excel-grid-menu button:focus-visible{background:var(--well);outline:1px solid var(--accent)}.excel-context-menu{max-height:80vh;overflow:auto}
+.excel-grid-menu{position:fixed;z-index:125;width:226px;border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--panel);color:var(--text);box-shadow:0 4px 18px #0003}.excel-grid-menu button{display:block;width:100%;text-align:left;padding:7px 8px;background:transparent;border:0;color:inherit;border-radius:3px;font-size:12px}.excel-grid-menu button:hover,.excel-grid-menu button:focus-visible{background:var(--hover-bg);outline:1px solid var(--accent)}.excel-context-menu{max-height:80vh;overflow:auto}
 .excel-grid-overlay{position:fixed;inset:0;z-index:140;display:grid;place-items:center;background:#0005}.excel-grid-dialog{display:flex;flex-direction:column;gap:10px;width:min(440px,calc(100vw - 32px));max-height:85vh;overflow:auto;padding:18px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font-size:13px}.excel-grid-dialog label{display:flex;align-items:center;gap:10px}.excel-grid-dialog input:not([type=checkbox]),.excel-grid-dialog select{flex:1;min-width:0;max-width:none;height:30px;background-color:var(--field-bg);color:var(--field-text);border:1px solid var(--field-border);border-radius:4px;padding:0 6px}.excel-grid-dialog small{color:var(--muted)}.excel-dialog-actions{display:flex;gap:8px;justify-content:flex-end}.excel-dialog-actions button{padding:0 12px}.excel-conflict-list{max-height:160px;overflow:auto;padding-left:22px;overflow-wrap:anywhere}
-.excel-changed-cell{box-shadow:inset 3px 0 #16803c}
+.excel-changed-cell{box-shadow:inset 3px 0 #2e8555}
 .spreadsheet td:has(.excel-inline-input){position:relative;overflow:visible!important;padding:0!important}
-.excel-inline-input{display:block;box-sizing:border-box;width:100%;min-width:40px;min-height:24px;height:100%;margin:0;resize:none;border:2px solid var(--accent);border-radius:0;padding:2px;background:#fff;color:#20262e;font:inherit;line-height:inherit;outline:none;white-space:pre-wrap}
+.excel-inline-input{display:block;box-sizing:border-box;width:100%;min-width:40px;min-height:24px;height:100%;margin:0;resize:none;border:2px solid var(--accent);border-radius:0;padding:2px;background:var(--excel-cell-bg);color:#1f2630;font:inherit;line-height:inherit;outline:none;white-space:pre-wrap}
 .excel-inline-input{text-align:inherit}
 .excel-edit-status.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .excel-context-menu{position:fixed;z-index:120;width:214px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);box-shadow:0 4px 18px #0003;color:var(--text)}
 .excel-context-menu button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:24px;padding:3px 8px;border:0;background:transparent;color:inherit;text-align:left;font-size:12px;border-radius:3px}
-.excel-context-menu button:hover,.excel-context-menu button:focus-visible{background:var(--well);outline:1px solid var(--accent)}
+.excel-context-menu button:hover,.excel-context-menu button:focus-visible{background:var(--hover-bg);outline:1px solid var(--accent)}
 .excel-context-menu small{color:var(--muted);font-size:10px}.excel-context-menu hr{border:0;border-top:1px solid var(--line);margin:3px 0}
 .excel-insert-overlay{position:fixed;inset:0;z-index:130;background:#0003;display:grid;place-items:center}
 .excel-insert-dialog{display:grid;gap:12px;padding:18px;width:min(330px,calc(100vw - 40px));background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0004}
@@ -297,11 +303,11 @@
 .excel-editor-toolbar select{width:76px;height:28px;border:1px solid var(--field-border);border-radius:4px;padding:0 4px;background-color:var(--field-bg);color:var(--field-text);font-size:12px}
 .excel-name-box{flex:0 0 76px;box-sizing:border-box;height:28px;border:1px solid var(--field-border);border-radius:4px;padding:0 6px;background-color:var(--field-bg);color:var(--field-text);font-size:12px}.excel-formula-label{display:flex;align-items:center;justify-content:center;height:28px;width:24px;flex-shrink:0;color:var(--muted);font-size:14px;font-style:italic}
 .excel-actions{position:relative;display:inline-flex}.excel-actions-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:100;min-width:182px;max-height:calc(100vh - 220px);overflow:auto;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 4px 18px #0003}
-.excel-actions-menu button{display:flex;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap;width:100%;min-height:28px;padding:4px 8px;background:transparent;border:0;color:inherit;text-align:left;font-size:12px;border-radius:3px}.excel-actions-menu button:hover,.excel-actions-menu button:focus-visible{background:var(--well);outline:1px solid var(--accent)}.excel-actions-menu button>span:last-child{margin-left:auto}.excel-actions-menu hr{margin:4px 0;border:0;border-top:1px solid var(--line)}
+.excel-actions-menu button{display:flex;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap;width:100%;min-height:28px;padding:4px 8px;background:transparent;border:0;color:inherit;text-align:left;font-size:12px;border-radius:3px}.excel-actions-menu button:hover,.excel-actions-menu button:focus-visible{background:var(--hover-bg);outline:1px solid var(--accent)}.excel-actions-menu button>span:last-child{margin-left:auto}.excel-actions-menu hr{margin:4px 0;border:0;border-top:1px solid var(--line)}
 .excel-context-menu button{justify-content:flex-start;gap:8px}.excel-context-menu small{margin-left:auto}
 .sheet-footer .sheets{flex:1;min-width:80px;min-height:28px;padding:0;border:0;background:transparent;gap:2px}.sheet-footer .sheets button{max-width:150px;overflow:hidden;text-overflow:ellipsis;border-radius:3px 3px 0 0}.sheet-footer .sheets button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sheet-footer>span{white-space:nowrap;font-size:11px}.sheet-footer{gap:8px;flex-shrink:0}
-.spreadsheet td.excel-find-hit{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:inset 0 0 0 4px color-mix(in srgb,var(--accent) 16%,transparent)}
-.spreadsheet td.excel-formula-reference{box-shadow:inset 0 0 0 2px #b65a00;background-image:linear-gradient(#b65a0015,#b65a0015)}
+.spreadsheet td.excel-find-hit{outline:2px solid var(--hit-active-ring);outline-offset:-2px;box-shadow:inset 0 0 0 999px var(--paper-hit-bg)}
+.spreadsheet td.excel-formula-reference{box-shadow:inset 0 0 0 2px #b86b1a;background-image:linear-gradient(rgba(184,107,26,.12),rgba(184,107,26,.12))}
 .excel-sheet-actions{display:inline-flex;gap:2px;flex-shrink:0}
 .excel-sheet-overlay{position:absolute;inset:0;z-index:150;background:#0005;display:flex;align-items:center;justify-content:center;padding:16px}
 .excel-sheet-dialog{box-sizing:border-box;display:grid;gap:12px;width:min(440px,100%);max-height:100%;overflow:auto;padding:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0004;font-size:12px}

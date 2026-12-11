@@ -22,6 +22,7 @@ const {
   active,
   updateLocked,
   settings,
+  resolvedTheme,
   showSettings,
   error,
   dragging,
@@ -38,6 +39,7 @@ const {
   selectTab,
   onTabsWheel,
   save,
+  toggleTheme,
 } = useApplication();
 provideNotificationPolicy(() => settings.value.notificationDuration, () => showSettings.value || immersive.value || updateLocked.value);
 </script>
@@ -49,7 +51,13 @@ provideNotificationPolicy(() => settings.value.notificationDuration, () => showS
     @dragover.prevent
     @drop.prevent="drop"
   >
-    <HomeView v-if="!isPreview" @open="select" @settings="showSettings = true">
+    <HomeView
+      v-if="!isPreview"
+      :dark="resolvedTheme === 'dark'"
+      @open="select"
+      @settings="showSettings = true"
+      @toggle-theme="toggleTheme"
+    >
       <component :is="effect" v-if="effect" />
     </HomeView>
     <PreviewWorkspace

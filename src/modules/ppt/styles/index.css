@@ -21,19 +21,23 @@
   margin: auto;
   position: relative;
   flex-shrink: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .slide-host > svg {
   margin: auto;
   box-shadow: 0 4px 22px #20304722;
   background: white;
 }
+html[data-theme="dark"] .slide-host > svg {
+  box-shadow: 0 4px 18px rgb(0 0 0 / 32%);
+}
+html[data-theme="dark"][data-soft-paper="true"] .preview-tab .slide-host > svg {
+  filter: brightness(0.90) contrast(0.97);
+}
 .slide-host ::-webkit-scrollbar {
   display: none;
 }
 .slide-host [contenteditable] {
   pointer-events: none;
-}
-.slide-host {
-  background: transparent;
-  box-shadow: none;
 }

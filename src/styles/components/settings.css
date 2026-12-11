@@ -78,10 +78,15 @@
   background: transparent;
 }
 
+.settings-nav button:hover:not([aria-current="location"]) {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
 .settings-nav button[aria-current="location"] {
   color: var(--accent);
-  background: var(--accent-soft);
-  border-color: var(--line);
+  background: var(--active-bg);
+  border-color: var(--active-border);
   font-weight: 600;
 }
 

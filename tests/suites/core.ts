@@ -25,6 +25,13 @@ const suite: Suite = async (c) => {
     "internal brand removed",
     "!document.querySelector('.app-logo,.brand')",
   );
+  await c.click(c.home, ".theme-toggle-button");
+  await c.check(c.home, "home theme toggle switches to dark", "document.documentElement.dataset.theme==='dark'");
+  await c.click(c.home, ".theme-toggle-button");
+  await c.check(c.home, "home theme toggle switches back to light", "document.documentElement.dataset.theme==='light'");
+  await c.evaluate(c.home, "window.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true,cancelable:true}))");
+  await c.check(c.home, "Ctrl+, opens settings", "!!document.querySelector('.settings-panel')");
+  await c.click(c.home, 'button[aria-label="关闭设置"]');
   await c.click(c.home, ".settings-button");
   await c.check(c.home, 'open-home default is ask', "document.querySelector('#open-home-action')?.value==='ask'");
   await c.evaluate(c.home, "(()=>{const s=document.querySelector('#open-home-action');s.value='keep';s.dispatchEvent(new Event('change',{bubbles:true}))})()");

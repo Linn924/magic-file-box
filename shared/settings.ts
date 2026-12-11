@@ -4,6 +4,7 @@ export type PrintEntry = "all" | "current" | "none";
 export type NotificationDuration = 'always'|'5s';
 export interface Settings {
   theme: Theme;
+  softDarkPaper: boolean;
   closeAction: "ask" | "quit" | "tray";
   openHomeAction: "ask" | "tray" | "keep";
   multiFileMode: "ask" | "tabs" | "windows";
@@ -16,6 +17,7 @@ export interface Settings {
 }
 export const defaults: Settings = {
   theme: "light",
+  softDarkPaper: true,
   closeAction: "ask",
   openHomeAction: "ask",
   multiFileMode: "ask",
@@ -34,6 +36,10 @@ export function normalizeSettings(
     theme: ["light", "dark", "system"].includes(input.theme ?? "")
       ? input.theme!
       : base.theme,
+    softDarkPaper:
+      typeof input.softDarkPaper === "boolean"
+        ? input.softDarkPaper
+        : base.softDarkPaper,
     closeAction: ["ask", "quit", "tray"].includes(input.closeAction ?? "")
       ? input.closeAction!
       : base.closeAction,

@@ -1,31 +1,42 @@
-/* —— Home header —— */
+/* —— Home floating actions —— */
 .app-header {
-  height: 36px;
-  flex-shrink: 0;
-  display: flex;
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 0 10px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
 }
 
-.settings-button {
+.home-action-btn {
   width: 28px;
   height: 28px;
   min-width: 28px;
   padding: 0;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  border-radius: var(--radius);
+  border-radius: 6px;
 }
 
-.settings-button:hover {
+.home-action-btn:hover:not(:disabled) {
   color: var(--text);
-  background: var(--well);
+  background: var(--hover-bg);
+  border-color: var(--hover-border);
+}
+
+.home-action-btn:active:not(:disabled) {
+  background: var(--active-bg);
 }
 
 /* —— Home welcome —— */
@@ -38,40 +49,46 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 14px;
-  padding: 24px 16px 48px;
+  gap: 18px;
+  padding: 48px 20px 44px;
   background: var(--bg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  button { transition: none; }
 }
 
 .dropzone {
   position: relative;
   z-index: 1;
-  width: min(360px, 92%);
-  min-height: 120px;
+  width: min(440px, 88%);
+  min-height: 184px;
+  height: auto;
   display: flex;
   align-items: center;
   flex-direction: column;
   justify-content: center;
   gap: 10px;
-  padding: 24px 20px;
-  border: 1px dashed color-mix(in srgb, var(--line) 50%, var(--muted));
-  background: color-mix(in srgb, var(--panel) 78%, transparent);
-  border-radius: 8px;
+  padding: 34px 28px;
+  border: 1.5px dashed color-mix(in srgb, var(--line) 55%, var(--muted));
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  border-radius: 12px;
   backdrop-filter: blur(2px);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 5%);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .dropzone:hover,
 .dropzone:focus-visible {
   border-color: var(--accent);
   border-style: solid;
+  background: color-mix(in srgb, var(--hover-bg) 55%, var(--panel));
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 10%);
 }
 
 .dropzone strong {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text);
 }
@@ -82,11 +99,11 @@
 }
 
 .file-icon {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   color: var(--accent);
 }
@@ -97,13 +114,23 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--muted);
+  gap: 8px;
+  max-width: min(440px, 88%);
 }
 
 .formats span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone,
+  button { transition: none; }
+  .dropzone:hover,
+  .dropzone:focus-visible { transform: none; }
 }

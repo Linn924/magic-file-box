@@ -118,10 +118,17 @@ const suite: Suite = async (c) => {
   );
   await c.check(
     win,
-    "excel default cell stays white not transparent",
+    "excel default cell uses soft paper in dark theme",
+    "(()=>{const tds=[...document.querySelectorAll('tbody td')];const td=tds.find(el=>getComputedStyle(el).backgroundColor==='rgb(232, 236, 242)');return !!td})()",
+  );
+  c.program.updateSettings({ softDarkPaper: false });
+  await c.pause(150);
+  await c.check(
+    win,
+    "excel default cell stays white when softDarkPaper is off",
     "(()=>{const tds=[...document.querySelectorAll('tbody td')];const td=tds.find(el=>getComputedStyle(el).backgroundColor==='rgb(255, 255, 255)');return !!td})()",
   );
-  c.program.updateSettings({ theme: "light" });
+  c.program.updateSettings({ theme: "light", softDarkPaper: true });
   c.close(win);
   for (const name of ["legacy.xls", "table.csv"]) {
     const w = await c.open(name);

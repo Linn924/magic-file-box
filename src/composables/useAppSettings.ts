@@ -3,12 +3,16 @@ import {defaults, type Settings} from '@shared/settings';
 
 export function useAppSettings(error: Ref<string>) {
   const settings = ref<Settings>({...defaults});
+  const resolvedTheme = ref<'light' | 'dark'>('light');
   let unsubscribe: (() => void) | undefined;
   const media = matchMedia('(prefers-color-scheme: dark)');
   function applyTheme() {
-    document.documentElement.dataset.theme = settings.value.theme === 'system'
+    const nextTheme = settings.value.theme === 'system'
       ? media.matches ? 'dark' : 'light'
       : settings.value.theme;
+    resolvedTheme.value = nextTheme;
+    document.documentElement.dataset.theme = nextTheme;
+    document.documentElement.dataset.softPaper = settings.value.softDarkPaper ? 'true' : 'false';
   }
   async function save(value: Partial<Settings>) {
     try {
@@ -36,5 +40,5 @@ export function useAppSettings(error: Ref<string>) {
     media.removeEventListener('change', applyTheme);
     unsubscribe?.();
   });
-  return {settings, save, initializeSettings};
+  return {settings, resolvedTheme, save, initializeSettings};
 }

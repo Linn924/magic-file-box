@@ -118,7 +118,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       if (!destroyed) {
         const style = document.createElement("style");
         style.textContent =
-          ".docx-wrapper{background:transparent!important;padding:24px!important;width:max-content;min-width:100%;box-sizing:border-box}section.docx{overflow:visible!important}table{overflow:visible}mark.word-search-hit{background:#ffdf7e;color:inherit;border-radius:2px}mark.word-current-hit{outline:2px solid var(--accent);outline-offset:1px}";
+          ".docx-wrapper{background:transparent!important;padding:24px!important;width:max-content;min-width:100%;box-sizing:border-box}section.docx{overflow:visible!important}table{overflow:visible}mark.word-search-hit{background:var(--paper-hit-bg,rgba(234,179,8,.28));color:inherit;border-radius:2px}mark.word-current-hit{background:var(--paper-hit-active-bg,rgba(217,119,6,.40));outline:1.5px solid var(--paper-hit-ring,#b45309);outline-offset:0}";
         shadow.append(style);
         pages = Array.from(
           shadow.querySelectorAll<HTMLElement>("section.docx"),

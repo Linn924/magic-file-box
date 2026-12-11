@@ -41,7 +41,12 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: var(--well);
+  background: var(--hover-bg);
+  border-color: var(--hover-border);
+}
+
+button:active:not(:disabled) {
+  background: var(--active-bg);
 }
 
 button:focus-visible,

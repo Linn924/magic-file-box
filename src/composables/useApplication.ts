@@ -24,7 +24,10 @@ export function useApplication() {
   const tabMime = "application/x-file-preview-tab";
   const cleanups: Array<() => void> = [];
   const tabStrip = ref<TabStripHandle>();
-  const {settings, save, initializeSettings} = useAppSettings(error);
+  const {settings, resolvedTheme, save, initializeSettings} = useAppSettings(error);
+  function toggleTheme() {
+    void save({ theme: resolvedTheme.value === "dark" ? "light" : "dark" });
+  }
   /** Next active-tab scroll policy: center for wheel, nearest for click/close. */
   let tabAlignMode: "center" | "nearest" = "nearest";
   provide("previewFiles", files);
@@ -196,6 +199,9 @@ export function useApplication() {
           new CustomEvent("pdf:open-search", { detail: file.id }),
         );
       }
+    } else if ((event.ctrlKey || event.metaKey) && event.key === ",") {
+      event.preventDefault();
+      showSettings.value = true;
     } else if (event.key === "Escape") {
       showSettings.value = false;
     }
@@ -256,6 +262,6 @@ export function useApplication() {
   });
 
   function endDrag() { draggedTab = ""; }
-  return {isPreview, waitingForFiles, openingFileId, previewOpenedAt, immersive, files, active, updateLocked, settings, showSettings, error, dragging, tabStrip, select, openFiles, enter, leave, drop, startDrag, endDrag, dropTab, closeTab, selectTab, onTabsWheel, save};
+  return {isPreview, waitingForFiles, openingFileId, previewOpenedAt, immersive, files, active, updateLocked, settings, resolvedTheme, showSettings, error, dragging, tabStrip, select, openFiles, enter, leave, drop, startDrag, endDrag, dropTab, closeTab, selectTab, onTabsWheel, save, toggleTheme};
 
 }

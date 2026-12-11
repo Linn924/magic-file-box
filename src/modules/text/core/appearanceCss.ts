@@ -38,7 +38,7 @@ export function appearanceCss(value:CodeAppearance,scope='.text[data-code-appear
   if(value?.fontFamily!==undefined&&value.fontFamily!==settings.fontFamily)throw Error('代码字体格式无效，请填写本机字体名称。');
   if(settings.fontFamily){try{const family=parse(settings.fontFamily,{context:'value',onParseError(error){throw error;}});if(lexer.matchProperty('font-family',family).error)throw Error();}catch{throw Error('代码字体格式无效，请用逗号分隔本机字体名称。');}}
   const root=(mode:'light'|'dark')=>preview?`${scope}[data-code-mode="${mode}"]`:`html[data-theme="${mode}"] ${scope}`;
-  if(preview)for(const mode of ['light','dark'] as const)out.push(`${root(mode)} :is(.text-hit,.md-render-hit){background-color:${mode==='dark'?'#854d0e':'#fde68a'};color:${mode==='dark'?'#fff':'inherit'};}\n${root(mode)} .text-line:hover{background-color:transparent;}`);
+  if(preview)for(const mode of ['light','dark'] as const)out.push(`${root(mode)} :is(.text-hit,.md-render-hit){background-color:${mode==='dark'?'rgba(217, 155, 38, 0.28)':'rgba(234, 179, 8, 0.26)'};color:${mode==='dark'?'#f3ece0':'inherit'};}\n${root(mode)} .text-line:hover{background-color:transparent;}`);
   for(const mode of ['light','dark'] as const){
     for(const [key,color] of Object.entries(settings[mode].colors)){const role=key as CodeRole;out.push(`${root(mode)} ${roles[role]}{${role==='background'||role==='search'?'background-color':'color'}:${color};}`);if(role==='background')out.push(`${root(mode)} .text-line:hover{background-color:transparent;}`);}
     for(const [key,flags] of Object.entries(settings[mode].styles))out.push(`${root(mode)} ${roles[key as CodeRole]}{font-style:${flags!&1?'italic':'normal'};font-weight:${flags!&2?'bold':'normal'};text-decoration-line:${flags!&4?'underline':'none'};}`);

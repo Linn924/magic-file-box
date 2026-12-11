@@ -1,17 +1,33 @@
 :root {
   --bg: #f3f5f8;
-  --panel: #ffffff;
-  --stage: #dce2ea;
-  --well: #f0f3f7;
-  --text: #20262e;
-  --muted: #5f6b7a;
-  --line: #c9d1db;
+  --panel: #fafbfd;
+  --stage: #e3e8ef;
+  --well: #ecf0f5;
+  --text: #1f2630;
+  --muted: #586575;
+  --line: #c7d0dc;
   --input-bg: #ffffff;
   --input-border: #7d8b9d;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%235f6b7a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --accent: #0f6cbd;
-  --accent-soft: #e7f1fb;
-  --danger: #c42b1c;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%23586575' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --accent: #1d63b8;
+  --accent-soft: #e5effb;
+  --danger: #b83227;
+  --hover-bg: #e2eaf4;
+  --hover-border: #9fb2c9;
+  --active-bg: #d4e4f7;
+  --active-border: #6b9cd4;
+  --row-hover: rgba(29, 99, 184, 0.065);
+  --hit-bg: rgba(234, 179, 8, 0.26);
+  --hit-text: inherit;
+  --hit-active-bg: rgba(217, 119, 6, 0.36);
+  --hit-active-ring: #b45309;
+  --paper-hit-bg: rgba(234, 179, 8, 0.28);
+  --paper-hit-active-bg: rgba(217, 119, 6, 0.40);
+  --paper-hit-ring: #b45309;
+  --mark-yellow: rgba(234, 179, 8, 0.28);
+  --mark-blue: rgba(59, 130, 246, 0.24);
+  --excel-cell-bg: #ffffff;
+  --excel-grid-line: #dce2ea;
   --radius: 6px;
   --ctl-h: 28px;
   --font: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
@@ -20,17 +36,38 @@
 
 html[data-theme="dark"] {
   --bg: #1b1f27;
-  --panel: #252a32;
-  --stage: #12161c;
-  --well: #2c3340;
-  --text: #e8ecf2;
-  --muted: #9ba6b5;
-  --line: #3a4452;
+  --panel: #222832;
+  --stage: #2a313d;
+  --well: #2b3340;
+  --text: #dce3ec;
+  --muted: #93a0b2;
+  --line: #3c4656;
   --input-bg: #1b1f27;
   --input-border: #65748a;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%239ba6b5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --accent: #60a5fa;
-  --accent-soft: #1e2a3a;
-  --danger: #ff6b5a;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%2393a0b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --accent: #6ea8e5;
+  --accent-soft: #24354a;
+  --danger: #e06c65;
+  --hover-bg: #364152;
+  --hover-border: #5a6a82;
+  --active-bg: #2a415e;
+  --active-border: #5585bd;
+  --row-hover: rgba(154, 184, 224, 0.085);
+  --hit-bg: rgba(217, 155, 38, 0.28);
+  --hit-text: #f3ece0;
+  --hit-active-bg: rgba(234, 165, 58, 0.45);
+  --hit-active-ring: #e0a64b;
+  --paper-hit-bg: rgba(234, 179, 8, 0.28);
+  --paper-hit-active-bg: rgba(217, 119, 6, 0.42);
+  --paper-hit-ring: #c26a19;
+  --mark-yellow: rgba(234, 179, 8, 0.28);
+  --mark-blue: rgba(96, 165, 250, 0.24);
+  --excel-cell-bg: #ffffff;
+  --excel-grid-line: #cfd6e0;
   color-scheme: dark;
+}
+
+html[data-theme="dark"][data-soft-paper="true"] {
+  --excel-cell-bg: #e8ecf2;
+  --excel-grid-line: #c6ced9;
 }
