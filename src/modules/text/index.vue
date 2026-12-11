@@ -16,6 +16,8 @@ import PreviewPanel from '@/components/preview/PreviewPanel.vue';
 import MarkdownView from './components/MarkdownView.vue';
 import MarkdownOutline from './components/MarkdownOutline.vue';
 import {usePreviewNotice} from '@/composables/usePreviewNotice';
+import LogFindAll from './components/LogFindAll.vue';
+import type {LogMatchLine} from './core/logSearch';
 const props = defineProps<PreviewProps>();
 const emit = defineEmits<{
   ready: [];
@@ -206,6 +208,13 @@ function findNext(direction: number) {
   if (!sourceHits.value.count) return;
   hitIntent=++navigationIntent;selectedHit.value = (selectedHit.value + direction + sourceHits.value.count) % sourceHits.value.count;
 }
+async function selectLogLine(hit:LogMatchLine){
+  const entry=sourceHits.value.lines.find(value=>value.line===hit.line-1);
+  if(!entry)return;
+  hitIntent=++navigationIntent;
+  if(selectedHit.value===entry.first)await revealSourceHit();
+  else selectedHit.value=entry.first;
+}
 function searchKey(event: KeyboardEvent) {
   if (event.isComposing) return;
   event.preventDefault();
@@ -246,10 +255,12 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
           class="text-search-input"
           aria-label="搜索文本"
           placeholder="搜索"
+          :maxlength="file.ext==='log'?256:undefined"
           @keydown.enter="searchKey"
         />
         <ToolButton icon="clear" title="清除搜索" :disabled="!query" @click="query=''" /></div>
         <div class="query-results"><span class="text-search-count" aria-live="polite">{{searching?'搜索中…':query.trim()?(matchCount?(matchIndex+1)+' / '+matchCount+' 处匹配':'0 处匹配'):'输入内容开始查找'}}</span><ToolButton class="text-find-previous" :class="{'md-find-previous':showHtml}" icon="up" title="上一处匹配（Shift+Enter）" :disabled="!matchCount" @click="findNext(-1)"/><ToolButton class="text-find-next" :class="{'md-find-next':showHtml}" icon="down" title="下一处匹配（Enter）" :disabled="!matchCount" @click="findNext(1)"/></div>
+        <LogFindAll v-if="file.ext==='log'&&showSearch" :file="file" :query="query" :encoding="encoding" :lines="lines" :disabled="searching" @select="selectLogLine"/>
       </div>
     </PreviewPanel>
     <p v-if="linkError" class="notice" role="alert">{{linkError}}</p>

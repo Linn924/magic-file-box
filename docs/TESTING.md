@@ -247,6 +247,8 @@ npm test -- --skip-build --suite pdfimmersive,pdfsources,pdflinks,printing
 
 ### text / image
 
+`npm test -- --suite logfindall` 验证 `.log` 查找全部。logSearchUnit 覆盖 UTF-8/UTF-16、字面查询、大小写、同一行计数、跨记录页和 32 KiB 显示分段、非重叠匹配、结果保留上限、取消与读取失败。logFindAll 使用普通日志及超过 4 MiB 的真实日志样例验证完整计数、行列表、远处与跨分段点击定位、无匹配、换词取消、取消后重查、切换编码清理、超过 10000 行仍统计全文、50 行分页与窗口关闭后来源会话/句柄释放；另以尾部编码损坏样例检查未完成状态、保留结果及继续定位。正常窗口与 720×520/125%/深色窗口检查列表文字不重叠并保存截图，核对源文件 SHA256。相关回归选择 text 和大文件记录专项，不代表安装版本已更新。
+
 新增 `pdfdest`、`texttools`、`imagetools` 为独立专项，单独选择这些套件（含 pdfoutline）时不执行无关基础单测。`npm test -- --suite pdfdest,texttools,imagetools` 先编译当前源码，再分别验证：同页 XYZ/FitH/命名目录定位、正文滚动章节选中、缩放/双页/旋转；虚拟文本跳行、折叠与隐藏结果搜索、查询取消和非法行号；常见 EXIF、旋转后真实像素取样、大图预览像素标识及来源会话释放。文本与图片单测分别位于模块 readingToolsUnit.ts、toolsUnit.ts，覆盖真实语法字符串/正则屏蔽、缩进、协作取消，以及恶意 EXIF 偏移和旋转坐标。保留所有源样例字节与原有 SHA256 门禁。
 
 相关回归按实际影响选择 pdfoutline、pdfspread、text、textsearch、syntax、appearance、image；不扩展到打印、Office 编辑或全量套件。首次生成的合成 EXIF 不含真实个人信息，取色不改剪贴板；截图仅验证本地样例，不代表所有相机私有标签或浏览器色彩管理的一致性。

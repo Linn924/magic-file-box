@@ -51,6 +51,7 @@ const names = [
   "imagetools",
   "text",
   "textsearch",
+  "logfindall",
   "syntax",
   "appearance",
   "appearancelayout",
@@ -95,6 +96,7 @@ if(selected.includes('pdfdest')||selected.includes('all'))run(process.execPath,[
 if(selected.includes('pdfsearchisolation'))run(process.execPath,['--import','tsx','src/modules/pdf/tests/searchMemory.ts']);
 if(selected.includes('pdfdest')||selected.includes('pdflinks')||selected.includes('pdfenhancements')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/pdf/tests/destinationUnit.ts']);
 if(selected.includes('texttools')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/text/tests/readingToolsUnit.ts']);
+if(selected.includes('logfindall')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/text/tests/logSearchUnit.ts']);
 if(selected.includes('imagetools')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/image/tests/toolsUnit.ts']);
 if(selected.includes('sources')||selected.includes('all')){
   run(process.execPath,['--import','tsx','src/modules/text/tests/fileRecordsUnit.ts']);

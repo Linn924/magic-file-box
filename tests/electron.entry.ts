@@ -48,6 +48,7 @@ import texttools from '@/modules/text/tests/readingTools';
 import imagetools from '@/modules/image/tests/tools';
 import text from "@/modules/text/tests/e2e";
 import textsearch from '@/modules/text/tests/sourceSearch';
+import logfindall from '@/modules/text/tests/logFindAll';
 import syntax from '@/modules/text/tests/syntax';
 import appearance from '@/modules/text/tests/appearance';
 import appearancelayout from '@/modules/text/tests/appearanceLayout';
@@ -132,6 +133,7 @@ const suites: Record<string, Suite> = {
   imagetools,
   text,
   textsearch,
+  logfindall,
   syntax,
   appearance,
   appearancelayout,

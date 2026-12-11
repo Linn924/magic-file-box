@@ -156,6 +156,8 @@ Excel 的剪切引用检查先将两个端点归成几何边界，只有完整�
 
 文本源码搜索由 [sourceSearch.ts](../src/modules/text/core/sourceSearch.ts) 按匹配行保存累计计数，选中结果时才展开该行的字符范围。JSON 按格式化后的显示文本搜索；[highlight.ts](../src/modules/text/core/highlight.ts) 在原字符范围上合并语法标记、普通命中和当前命中，不改写源码。[index.vue](../src/modules/text/index.vue) 在跳转远处结果前挂载对应虚拟窗口，再按命中文字的实际位置定位，支持长换行行；新查询、关闭与卸载使旧导航失效。Markdown 排版查询继续使用渲染正文的搜索流程。
 
+`.log` 的 [LogFindAll.vue](../src/modules/text/components/LogFindAll.vue) 复用于普通查找浮窗和大型日志入口；[logSearch.ts](../src/modules/text/core/logSearch.ts) 按记录页扫描，跨显示分段保留短尾串，按原行聚合匹配次数与首个命中位置，不跨物理换行。普通日志使用当前解码后的行，大日志另开只读来源会话、每次读取最多 100 条记录，沿用来源所有权和修改检测，不占用阅读会话的游标。全文计数与列表存储分别处理：最多保留 10000 个匹配行及每行约 240 字符的片段，界面每页挂载 50 项。查询、编码变化与卸载通过 AbortController 和代次取消旧扫描；完成、失败、取消后关闭搜索来源并释放预览任务保留。公共 RecordPreview 只提供搜索插槽、可选大小写匹配及记录定位，日志算法和结果组件留在文本模块。
+
 DOCX 通过 docx-preview 的 parseAsync/renderDocument 流程渲染。[core/outline.ts](../src/modules/word/core/outline.ts) 在解析后的内存模型中标记段落大纲级别和继承的标题样式，显式正文级别覆盖标题样式，样式循环被截断；标题标签不覆盖原书签。目录按标记映射到 Shadow DOM，长目录按可见行挂载。[useDocxNavigation.ts](../src/modules/word/composables/useDocxNavigation.ts) 管理查找浮窗、定位与活动章节，目录开关存于 PreviewFile.view.word，和临时列宽一起随会话卸载/移交；查询与命中节点仅属于当前组件。卸载清理计时器、滚动/键盘监听和动画帧。
 
 [utils/renderedSearch.ts](../src/utils/renderedSearch.ts) 提供字面匹配及跨文字节点的搜索标记，Word 与 Markdown 各自传入段落边界、排除区域和标记类。每个逻辑匹配保留全部显示片段，DOCX 当前高亮覆盖所有片段；清理仅合并原文字节点。打印仍从原始文件字节独立渲染，不复用预览搜索标记。
