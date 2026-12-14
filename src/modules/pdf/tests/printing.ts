@@ -127,6 +127,21 @@ const suite: Suite = async (c) => {
       "paper layout preview canvas present",
       "!!document.querySelector('.paper-layout-preview canvas')",
     );
+    await c.check(
+      win,
+      "print panel icons are sized and aligned within their buttons",
+      "(()=>{const svgs=[...document.querySelectorAll('.pdf-print-panel .btn-icon')];return svgs.length>=6&&svgs.every(s=>{const b=s.closest('button');if(!b)return false;const r=s.getBoundingClientRect(),q=b.getBoundingClientRect();const okSize=r.width>=14&&r.width<=18&&r.height>=14&&r.height<=18;const inside=r.left>=q.left-1&&r.right<=q.right+1&&r.top>=q.top-1&&r.bottom<=q.bottom+1;const vCenter=Math.abs(r.top+r.height/2-(q.top+q.height/2))<=1;const hCenter=!b.classList.contains('icon-only-btn')||Math.abs(r.left+r.width/2-(q.left+q.width/2))<=1;return okSize&&inside&&vCenter&&hCenter})})()",
+    );
+    await c.check(
+      win,
+      "print panel sr-only labels remain visually hidden",
+      "(()=>{const els=[...document.querySelectorAll('.pdf-print-panel .sr-only')];return els.length>=2&&els.every(e=>{const r=e.getBoundingClientRect();return r.width<=1&&r.height<=1})})()",
+    );
+    await c.check(
+      win,
+      "print panel header buttons fit without horizontal overflow",
+      "(()=>{const ws=document.querySelector('.print-workspace'),top=document.querySelector('.print-top');if(!ws||!top)return false;const t=top.getBoundingClientRect();return ws.scrollWidth<=ws.clientWidth+1&&[...document.querySelectorAll('.print-top-actions button')].every(b=>b.getBoundingClientRect().right<=t.right+1)})()",
+    );
     await c.snapshot(win,'print-settings-without-dimensions');
     await c.evaluate(win,"document.querySelector('.print-range input').focus()");
     await c.snapshot(win,'print-fields-focused-light');

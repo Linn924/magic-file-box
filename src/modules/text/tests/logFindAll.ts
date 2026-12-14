@@ -34,6 +34,11 @@ const suite:Suite=async c=>{
       await c.check(win,'cross-fragment log result highlights '+large,large?"[...document.querySelectorAll('.source-scroll mark')].map(e=>e.textContent).join('').includes('needle')":"document.querySelector('.text-current-hit')?.textContent==='needle'");
       const fits="[...document.querySelectorAll('.log-find-all-list button')].every(button=>{const b=button.getBoundingClientRect();return [...button.children].every(child=>{const r=child.getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom&&r.right<=b.right;});})";
       await c.check(win,'result rows contain their text without overlap '+large,fits);
+      if(large){
+        const before=await c.evaluate<{x:number;y:number;w:number;h:number}>(win,"(()=>{const h=document.querySelector('.preview-panel-resize-sw').getBoundingClientRect(),l=document.querySelector('.log-find-all-list').getBoundingClientRect();return {x:h.left+h.width/2,y:h.top+h.height/2,w:l.width,h:l.height}})()");
+        win.webContents.debugger.attach('1.3');try{await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:before.x,y:before.y,button:'left',clickCount:1});await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:before.x-100,y:before.y+120,button:'left',buttons:1});await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:before.x-100,y:before.y+120,button:'left',clickCount:1});}finally{win.webContents.debugger.detach();}
+        await c.check(win,'resizing log search panel expands match list width and height',`(()=>{const l=document.querySelector('.log-find-all-list').getBoundingClientRect();return l.width>${before.w}+60&&l.height>${before.h}+80})()`);
+      }
       await c.snapshot(win,large?'log-find-all-large':'log-find-all-small');
       win.unmaximize();win.setContentSize(720,520);win.webContents.setZoomFactor(1.25);c.program.updateSettings({theme:'dark'});
       await c.check(win,'narrow dark log list has no overlapping text '+large,fits);

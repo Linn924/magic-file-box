@@ -89,7 +89,7 @@
 .print-workspace .pdf-print-panel{width:100%;min-height:100%;max-height:none;border-radius:0;box-shadow:none;display:flex;flex-direction:column;gap:10px;padding:12px 14px 10px;font-size:13px}
 .print-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .print-top h2{margin:0;font-size:14px;font-weight:600}
-.print-top-actions{display:flex;gap:6px}
+.print-top-actions{display:flex;gap:6px;flex-shrink:0}
 .print-printer-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--well)}
 .print-printer-bar .batch-printer{display:flex;align-items:center;gap:8px;min-width:min(280px,100%);flex:1;margin:0}
 .print-printer-bar .batch-printer span{font-weight:600;font-size:12px}
@@ -114,7 +114,7 @@ html[data-theme="dark"] .paper-chip.warn{color:#fbbf24}
 .print-file-heading .preview-print-file{flex:1;min-width:0;justify-content:flex-start;font-weight:600;font-size:12px;text-align:left}
 .print-filename{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file-type-badge{font-size:10px;text-transform:uppercase;padding:1px 5px;border-radius:4px;background:var(--well);color:var(--muted);flex-shrink:0}
-.print-file-heading button{height:26px;min-width:26px;padding:0 6px}
+.print-file-heading button{height:28px;min-width:28px;padding:0 6px}
 .print-file-summary{display:flex;align-items:center;gap:8px;margin-top:6px}
 .summary-line{font-size:12px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toggle-print-options{flex-shrink:0;height:26px;font-size:12px;padding:0 8px}
@@ -138,9 +138,10 @@ html[data-theme="dark"] .paper-chip.warn{color:#fbbf24}
 .print-foot-note{margin-right:auto;font-size:12px;color:var(--muted);line-height:1.4}
 .print-go{min-width:148px;height:32px;font-size:13px;font-weight:600}
 .paper-layout-preview{display:flex;align-items:flex-start;gap:10px;margin:0;padding:8px;border-radius:8px;background:var(--well)}
-.paper-sheet{flex-shrink:0;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-sm);display:flex;align-items:center;justify-content:center;overflow:hidden;transform:scale(.7);transform-origin:top center;margin-bottom:-20px}
+.paper-sheet{flex-shrink:0;background:#fff;border:1px solid var(--line);box-shadow:0 1px 4px rgb(0 0 0 / 12%);display:flex;align-items:center;justify-content:center;overflow:hidden;transform:scale(.7);transform-origin:top center;margin-bottom:-20px}
 .paper-sheet canvas{max-width:92%;max-height:92%;object-fit:contain}
 .paper-layout-preview small{font-size:11px;color:var(--muted)}
 .paper-layout-error{color:var(--danger)}
 .print-status.submitted{color:#16803c}.print-status.cancelled{color:var(--muted)}.print-status.failed{color:#b45309}
+html[data-theme="dark"] .print-status.submitted{color:#4ade80}
 html[data-theme="dark"] .print-status.failed{color:#fbbf24}

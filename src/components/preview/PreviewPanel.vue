@@ -51,7 +51,7 @@ function start(event:PointerEvent){
 }
 function move(event:PointerEvent){if(!drag||event.pointerId!==drag.id)return;x.value=drag.left+event.clientX-drag.x;y.value=drag.top+event.clientY-drag.y;clamp();}
 function end(){drag=undefined;}
-type ResizeEdge='e'|'w'|'s'|'se';
+type ResizeEdge='e'|'w'|'s'|'se'|'sw';
 let resizing:{id:number;edge:ResizeEdge;x:number;y:number;left:number;top:number;w:number;h:number}|undefined;
 function startResize(edge:ResizeEdge,event:PointerEvent){
   if(event.button!==0||!panel.value)return;
@@ -68,14 +68,14 @@ function moveResize(event:PointerEvent){
   if(resizing.edge==='e'||resizing.edge==='se'){
     const maxW=Math.max(MIN_W,root.clientWidth-resizing.left-8);
     width.value=Math.round(Math.min(maxW,Math.max(MIN_W,resizing.w+dx)));
-  }else if(resizing.edge==='w'){
+  }else if(resizing.edge==='w'||resizing.edge==='sw'){
     const right=resizing.left+resizing.w;
     const maxW=Math.max(MIN_W,right-8);
     const nextW=Math.round(Math.min(maxW,Math.max(MIN_W,resizing.w-dx)));
     width.value=nextW;
     x.value=Math.round(right-nextW);
   }
-  if(resizing.edge==='s'||resizing.edge==='se'){
+  if(resizing.edge==='s'||resizing.edge==='se'||resizing.edge==='sw'){
     const maxH=Math.max(MIN_H,root.clientHeight-resizing.top-8);
     height.value=Math.round(Math.min(maxH,Math.max(MIN_H,resizing.h+dy)));
   }
@@ -88,7 +88,7 @@ defineExpose({focusInput});
 <template>
   <Teleport :to="target" defer>
     <PopupTransition floating>
-      <section v-if="open" ref="panel" class="preview-floating-panel" :class="{'is-resized':height!==undefined}" role="dialog" aria-modal="false" :aria-label="title" :style="{left:x+'px',top:y+'px',width:width!==undefined?width+'px':undefined,height:height!==undefined?height+'px':undefined,maxHeight:`calc(100% - ${y+8}px)`}" @keydown.esc.stop.prevent="close">
+      <section v-if="open" ref="panel" class="preview-floating-panel" :class="{'is-resized':width!==undefined||height!==undefined,'is-resized-h':height!==undefined}" role="dialog" aria-modal="false" :aria-label="title" :style="{left:x+'px',top:y+'px',width:width!==undefined?width+'px':undefined,height:height!==undefined?height+'px':undefined,maxHeight:`calc(100% - ${y+8}px)`}" @keydown.esc.stop.prevent="close">
         <header class="preview-panel-head" @pointerdown="start" @pointermove="move" @pointerup="end" @pointercancel="end">
           <strong>{{title}}</strong>
           <ToolButton class="search-close" icon="cancel" :title="closeLabel+'（Esc）'" @click="close" />
@@ -97,6 +97,7 @@ defineExpose({focusInput});
         <div class="preview-panel-resize preview-panel-resize-e" @pointerdown="startResize('e',$event)" @pointermove="moveResize" @pointerup="endResize" @pointercancel="endResize" />
         <div class="preview-panel-resize preview-panel-resize-w" @pointerdown="startResize('w',$event)" @pointermove="moveResize" @pointerup="endResize" @pointercancel="endResize" />
         <div class="preview-panel-resize preview-panel-resize-s" @pointerdown="startResize('s',$event)" @pointermove="moveResize" @pointerup="endResize" @pointercancel="endResize" />
+        <div class="preview-panel-resize preview-panel-resize-sw" @pointerdown="startResize('sw',$event)" @pointermove="moveResize" @pointerup="endResize" @pointercancel="endResize" />
         <div class="preview-panel-resize preview-panel-resize-se" @pointerdown="startResize('se',$event)" @pointermove="moveResize" @pointerup="endResize" @pointercancel="endResize" />
       </section>
     </PopupTransition>

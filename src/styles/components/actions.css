@@ -1,41 +1,3 @@
-.icon-only-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 28px !important;
-  min-width: 28px !important;
-  height: 28px !important;
-  padding: 0 !important;
-  flex: 0 0 28px !important;
-  line-height: 1 !important;
-  overflow: hidden;
-}
-
-.icon-only-btn .btn-icon,
-.btn-icon {
-  display: block;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  margin: 0;
-  overflow: visible;
-}
-
-.icon-text-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 6px !important;
-  line-height: 1 !important;
-}
-
-.icon-text-btn .btn-icon {
-  display: block;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
 .print-btn-wrap {
   display: inline-flex;
   align-items: center;
@@ -68,16 +30,4 @@
 .filebar.actbar {
   flex-wrap: wrap;
   overflow: visible;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }

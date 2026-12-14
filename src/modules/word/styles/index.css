@@ -30,7 +30,7 @@
 .word-outline button:hover,.word-outline button:focus-visible { background:var(--hover-bg); color:var(--text); }
 .word-outline button[aria-current] { background:var(--active-bg); color:var(--accent); font-weight:600; box-shadow:inset 3px 0 0 var(--accent); }
 .word-outline-empty { font-size:12px; line-height:1.6; color:var(--muted); padding:8px; overflow-wrap:anywhere; }
-.word-search-input { width:100%; min-width:0; }
+.word-search-input { flex:1 1 0; width:0; min-width:80px; }
 .word-search-count { color:var(--muted); font-size:12px; }
 @media(max-width:800px) { .word-outline { flex-basis:160px; } }
 .word-host .msdoc-page {
