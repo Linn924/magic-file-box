@@ -59,7 +59,7 @@ export interface DesktopBridge {
   select(): Promise<void>;
   /** Open dialog and append selected files as tabs in the current preview window. */
   addPreviewFiles(): Promise<PreviewFile[]>;
-  drop(files: File[]): Promise<void>;
+  drop(files: File[]): Promise<PreviewFile[]>;
   consume(): Promise<PreviewFile[]>;
   close(): void;
   getSettings(): Promise<Settings>;

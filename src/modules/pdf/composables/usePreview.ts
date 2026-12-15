@@ -5,7 +5,7 @@ import { createSafeResizeObserver } from "@/utils/safeResizeObserver";
 import { previewPixelRatio } from "../core/bitmap";
 import { acquireCachedPdf } from "../core/docCache";
 import { pdfWork } from "../core/workQueue";
-import { PdfRowIndex } from '../core/rowIndex';
+import { PdfRowIndex, PDF_ROW_GAP } from '../core/rowIndex';
 import { cachedPageSize, rememberPageSize, pageSize } from '../core/metadata';
 import { pdfResources } from '../core/resources';
 import {destinationPoint,type PdfDestination,type PdfReadingPosition} from '../core/destination';
@@ -32,6 +32,7 @@ import type { PreviewProps, PreviewEmit } from "@/modules/types";
 const OVERSCAN = 2;
 /** Must match .pdf-scroll padding; row heights/gaps are indexed in PdfRowIndex. */
 const SCROLL_PADDING = 26;
+const JUMP_TOP_MARGIN = Math.floor(PDF_ROW_GAP / 2);
 
 export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermission?:(allowed:boolean,password?:string)=>void,presentation=ref(false),trackReading=ref(false)) {
   const previewTask = usePreviewTask();
@@ -121,9 +122,13 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     positions.rebuild(pages.value.map((_,i)=>pageCss(i)),availableWidth(),!presentation.value);
     layout.value++;
   }
+  function scrollTopForPage(page: number) {
+    const row = positions.rowForPage(page);
+    return row <= 0 ? 0 : Math.max(0, positions.offset(row) + SCROLL_PADDING - JUMP_TOP_MARGIN);
+  }
   function anchor() {
     const page=Math.max(0,current.value-1),row=positions.rows[positions.rowForPage(page)];
-    return {page,fraction:Math.max(0,Math.min(1,((scroll.value?.scrollTop||0)-offsetAt(page))/Math.max(1,row?.height||1)))};
+    return {page,fraction:Math.max(0,Math.min(1,((scroll.value?.scrollTop||0)-scrollTopForPage(page))/Math.max(1,row?.height||1)))};
   }
   function rememberReading() {
     if(!pages.value.length||presentation.value||!isVisible())return;
@@ -135,7 +140,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     current.value=Math.min(pages.value.length,value.page+1);
     navigationPage=current.value-1;
     const row=positions.rows[positions.rowForPage(current.value-1)];
-    root.scrollTop=presentation.value?0:offsetAt(current.value-1)+value.fraction*(row?.height||0);
+    root.scrollTop=presentation.value?0:scrollTopForPage(current.value-1)+value.fraction*(row?.height||0);
     updateVirtualWindow();rememberReading();
   }
   const virtualStart = ref(0);
@@ -205,7 +210,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     if (!root || !n) return;
     if(presentation.value){current.value=index+1;root.scrollTop=0;scheduleWarmup();return;}
     navigationPage=index;
-    root.scrollTop = Math.max(0, offsetAt(index));
+    root.scrollTop = scrollTopForPage(index);
     current.value = index + 1;
     updateVirtualWindow();rememberReading();scheduleWarmup();
     void readPosition();

@@ -76,19 +76,22 @@ export function useApplication() {
       error.value = String(e);
     }
   }
+  function appendFiles(added: PreviewFile[]) {
+    if (!added.length) return;
+    const known = new Set(files.value.map((f) => f.id));
+    const fresh = added.filter((f) => !known.has(f.id));
+    if (!fresh.length) return;
+    files.value = [...files.value, ...fresh];
+    active.value = fresh[fresh.length - 1].id;
+    tabAlignMode = "center";
+    void alignActiveTab("center");
+  }
   async function openFiles() {
     try {
       error.value = "";
       if (isPreview) {
         const added = await window.localPreview.addPreviewFiles();
-        if (!added.length) return;
-        const known = new Set(files.value.map((f) => f.id));
-        const fresh = added.filter((f) => !known.has(f.id));
-        if (!fresh.length) return;
-        files.value = [...files.value, ...fresh];
-        active.value = fresh[fresh.length - 1].id;
-        tabAlignMode = "center";
-        void alignActiveTab("center");
+        appendFiles(added);
       } else {
         await select();
       }
@@ -101,8 +104,10 @@ export function useApplication() {
     dragDepth = 0;
     try {
       if (await dropTab(event)) return;
-      if (event.dataTransfer?.files.length)
-        await window.localPreview.drop(Array.from(event.dataTransfer.files));
+      if (event.dataTransfer?.files.length) {
+        const added = await window.localPreview.drop(Array.from(event.dataTransfer.files));
+        if (isPreview) appendFiles(added);
+      }
     } catch (e) {
       error.value = String(e);
     }

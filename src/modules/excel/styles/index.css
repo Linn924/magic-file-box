@@ -259,15 +259,27 @@
   position: sticky;
   top: 0;
   z-index: 3;
+  border-top: 0;
+  box-shadow: 0 -2px 0 var(--well), inset 0 -1px 0 var(--line);
 }
 .sheet-surface.freeze-col .spreadsheet tbody tr > th:first-child,
 .sheet-surface.freeze-col .spreadsheet thead th:first-child {
   position: sticky;
   left: 0;
   z-index: 4;
+  border-left: 0;
+  box-shadow: -2px 0 0 var(--well), inset -1px 0 0 var(--line);
 }
 .sheet-surface.freeze-row.freeze-col .spreadsheet thead th:first-child {
   z-index: 5;
+  border-top: 0;
+  border-left: 0;
+  box-shadow: 0 -2px 0 var(--well), -2px 0 0 var(--well), inset 0 -1px 0 var(--line), inset -1px 0 0 var(--line);
+}
+.spreadsheet tr.row-virtual-spacer td {
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 
 .excel-edit-tools{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}

@@ -128,6 +128,25 @@ const suite: Suite = async (c) => {
     "excel default cell stays white when softDarkPaper is off",
     "(()=>{const tds=[...document.querySelectorAll('tbody td')];const td=tds.find(el=>getComputedStyle(el).backgroundColor==='rgb(255, 255, 255)');return !!td})()",
   );
+  c.program.updateSettings({ softDarkPaper: true });
+  await c.click(win, ".sheets button", "分页测试");
+  const prevZoomFactor = win.webContents.getZoomFactor();
+  win.webContents.setZoomFactor(1.25);
+  try {
+    await c.evaluate(
+      win,
+      "(()=>{const el=document.querySelector('.table-wrap');el.scrollTop=3600;el.dispatchEvent(new Event('scroll'))})()",
+    );
+    await c.pause(150);
+    await c.check(
+      win,
+      "excel sticky header seals top edge without gap in dark mode",
+      "(()=>{const wrap=document.querySelector('.table-wrap'),th=document.querySelector('.spreadsheet thead th:nth-child(2)'),corner=document.querySelector('.spreadsheet thead th:first-child');if(!wrap||!th||!corner)return false;const wr=wrap.getBoundingClientRect(),tr=th.getBoundingClientRect(),cr=corner.getBoundingClientRect();return Math.abs(tr.top-wr.top)<=1.5&&Math.abs(cr.top-wr.top)<=1.5&&getComputedStyle(th).boxShadow!=='none'&&getComputedStyle(corner).boxShadow!=='none'})()",
+    );
+    await c.snapshot(win, "excel-sticky-header-dark");
+  } finally {
+    win.webContents.setZoomFactor(prevZoomFactor);
+  }
   c.program.updateSettings({ theme: "light", softDarkPaper: true });
   c.close(win);
   for (const name of ["legacy.xls", "table.csv"]) {

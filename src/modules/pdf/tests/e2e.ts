@@ -230,6 +230,13 @@ const suite: Suite = async (c) => {
     })()`,
   );
   // Sample center pixel is not empty/transparent (content was drawn).
+  await c.click(searchWin, '.thumb[data-page="2"]');
+  await c.check(
+    searchWin,
+    "clicking thumbnail 2 scrolls past page 1 with no residual previous page",
+    "(()=>{const root=document.querySelector('.pdf-scroll'),p1=root?.querySelector('.pdf-page[data-page=\"0\"]'),p2=root?.querySelector('.pdf-page[data-page=\"1\"]');if(!root||!p1||!p2)return false;const view=root.getBoundingClientRect(),r1=p1.getBoundingClientRect(),r2=p2.getBoundingClientRect();return document.querySelector('.page-nav input').value==='2'&&r1.bottom<=view.top-1&&r2.top>=view.top&&r2.top<=view.top+20})()",
+  );
+  await c.snapshot(searchWin, "pdf-thumb-jump-page2");
   await c.check(
     searchWin,
     "thumbnail bitmap has non-blank pixels",

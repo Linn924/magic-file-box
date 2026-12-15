@@ -436,7 +436,28 @@ export const ready = owner
           paths.some((p) => typeof p !== "string" || !path.isAbsolute(p))
         )
           throw new Error("请选择有效的本机文件。");
+        if (!paths.length) return [];
+        if (event.sender.getURL().includes("?preview=1")) {
+          opening++;
+          try {
+            const files: PreviewFile[] = [];
+            for (const name of paths) {
+              if (event.sender.isDestroyed()) break;
+              files.push(await preparePreviewFile(name));
+            }
+            if (event.sender.isDestroyed()) {
+              discardUnownedFiles(files);
+              return [];
+            }
+            registerFiles(event.sender.id, files);
+            if (files.some((file) => !file.error)) await homeOnOpen();
+            return files;
+          } finally {
+            opening--;
+          }
+        }
         await enqueue(paths);
+        return [];
       });
       ipcMain.handle("preview:consume", async (event) => {
         trusted(event);

@@ -217,6 +217,30 @@ const suite: Suite = async (c) => {
   );
   dialog.showOpenDialog = realOpen;
   c.close(tabs);
+  const modeBeforeDrop = c.program.settings.get().multiFileMode;
+  c.program.updateSettings({ multiFileMode: "windows" });
+  const dropWin = await c.open("text.txt");
+  const windowCountBeforeDrop = BrowserWindow.getAllWindows().length;
+  const dropDbg = dropWin.webContents.debugger;
+  dropDbg.attach("1.3");
+  try {
+    const dragData = { items: [], files: [c.fixture("data.json")], dragOperationsMask: 1 };
+    await dropDbg.sendCommand("Input.dispatchDragEvent", { type: "dragEnter", x: 200, y: 200, data: dragData });
+    await dropDbg.sendCommand("Input.dispatchDragEvent", { type: "dragOver", x: 200, y: 200, data: dragData });
+    await dropDbg.sendCommand("Input.dispatchDragEvent", { type: "drop", x: 200, y: 200, data: dragData });
+    await c.check(
+      dropWin,
+      "dropping file onto preview window opens it as a new tab",
+      "document.querySelectorAll('.tab').length===2 && document.querySelector('.tab.active')?.textContent.includes('data.json')",
+    );
+    if (BrowserWindow.getAllWindows().length !== windowCountBeforeDrop)
+      throw Error("Dropping file onto preview window must not open a new window");
+    c.pass("preview file drop reuses current window even when multiFileMode is windows");
+  } finally {
+    if (dropDbg.isAttached()) dropDbg.detach();
+    c.close(dropWin);
+    c.program.updateSettings({ multiFileMode: modeBeforeDrop });
+  }
   const again = await c.program.openPaths([
     c.fixture("text.txt"),
     c.fixture("data.json"),
