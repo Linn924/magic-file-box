@@ -391,7 +391,7 @@ export const ready = owner
         try { await win.loadURL("preview://local/index.html?preview=1"); }
         catch(error) { if(!win.isDestroyed())win.destroy();throw error; }
         return win;
-      });
+      }, () => windowTheme(settings.get().theme, nativeTheme.shouldUseDarkColors).background);
       ipcMain.handle("preview:select", async (event) => {
         trusted(event);
         const win = BrowserWindow.fromWebContents(event.sender);

@@ -1,3 +1,49 @@
+export type PrintPaperSize = "A4" | "A3" | "A5" | "A6" | "Letter" | "Legal";
+export const STANDARD_PAPER_DMPAPER: Record<PrintPaperSize, number> = {
+  Letter: 1,
+  Legal: 5,
+  A3: 8,
+  A4: 9,
+  A5: 11,
+  A6: 70,
+};
+export interface PrinterTray {
+  id: number;
+  key: string;
+  name: string;
+  schemaName?: string;
+  loadedPaper?: PrintPaperSize | string;
+  isAuto?: boolean;
+}
+export interface PrinterPaper {
+  id: number;
+  name: string;
+  standard?: PrintPaperSize;
+  widthMm?: number;
+  heightMm?: number;
+}
+export interface PrinterCapabilities {
+  deviceName: string;
+  source: "windows" | "fallback";
+  trays: PrinterTray[];
+  papers: PrinterPaper[];
+  color: boolean | null;
+  duplex: boolean | null;
+  defaultPaper?: PrintPaperSize;
+  inspectedAt: number;
+  warning?: string;
+}
+export const DEFAULT_AUTO_TRAY: PrinterTray = {
+  id: 15,
+  key: "auto",
+  name: "自动选择",
+  isAuto: true,
+};
+const VIRTUAL_PRINTER_RE =
+  /\b(pdf|xps|onenote|one\s*note|fax|virtual)\b|microsoft print to pdf|导出为\s*wps\s*pdf|wps\s*pdf|foxit.*pdf|adobe pdf|虚拟|传真/i;
+export function isVirtualPrinterName(name: string): boolean {
+  return VIRTUAL_PRINTER_RE.test(String(name || ""));
+}
 export interface PrintSubmitResult { status:'submitted'|'cancelled'|'failed'; reason?:string }
 import type { PreviewFile } from "./contracts";
 export interface Printer {
@@ -15,20 +61,95 @@ export interface PaperSupportHint {
   level: NonNullable<PaperHintLevel>;
   text: string;
 }
+export function matchingTrays(caps: PrinterCapabilities, paper: PrintPaperSize) {
+  return caps.trays.filter(t => !t.isAuto && t.loadedPaper === paper);
+}
 /**
- * Best-effort paper support warning before submit. Never blocks printing.
- * Does not call the printer; uses paper choice + driver name heuristics.
+ * Best-effort paper & tray support warning before submit. Never blocks printing.
+ * Uses real Windows capability data when available; otherwise falls back to heuristics.
  */
 export function paperSupportHint(
-  paper: PdfPrintOptions["paper"],
+  paper: PrintPaperSize,
   printer?: {
     name?: string;
     displayName?: string;
     description?: string;
     status?: string;
   },
+  capabilities?: PrinterCapabilities,
+  trayKey?: string,
 ): PaperSupportHint | null {
-  if (!paper || paper === "A4") return null;
+  if (!paper) return null;
+  if (capabilities?.source === "windows") {
+    if (
+      capabilities.papers.length > 0 &&
+      !capabilities.papers.some((p) => p.standard === paper)
+    ) {
+      return {
+        level: "warn",
+        text: `打印机驱动未报告支持 ${paper}，建议改用驱动支持的纸张，或勾选「使用系统打印对话框」手动配置。`,
+      };
+    }
+    if (capabilities.trays.length > 0) {
+      const selectedTray = trayKey
+        ? capabilities.trays.find((t) => t.key === trayKey)
+        : undefined;
+      const matchingLoaded = matchingTrays(capabilities, paper);
+      if (trayKey && trayKey !== "auto" && !selectedTray) {
+        return {level:"warn", text:"所选纸盒已失效，请重新选择纸盒或使用系统打印对话框。"};
+      }
+      const loadedTrays = capabilities.trays.filter(
+        (t) => !t.isAuto && Boolean(t.loadedPaper),
+      );
+      if (
+        selectedTray &&
+        !selectedTray.isAuto &&
+        selectedTray.loadedPaper &&
+        selectedTray.loadedPaper !== paper
+      ) {
+        if (matchingLoaded.length > 0) {
+          return {
+            level: "warn",
+            text: `所选「${selectedTray.name}」检测为已装 ${selectedTray.loadedPaper}，与 ${paper} 不一致；检测到「${matchingLoaded[0]!.name}」已装 ${paper}，建议切换纸盒。`,
+          };
+        }
+        return {
+          level: "warn",
+          text: `所选「${selectedTray.name}」检测为已装 ${selectedTray.loadedPaper}，与 ${paper} 不一致，请确认纸盒内实际纸张。`,
+        };
+      }
+      if ((!selectedTray || selectedTray.isAuto) && loadedTrays.length > 0) {
+        if (matchingLoaded.length > 0) {
+          return {
+            level: "info",
+            text: matchingLoaded.length === 1
+              ? `检测到「${matchingLoaded[0].name}」已装 ${paper}，静默打印将指定该纸盒。`
+              : `多个纸盒已装 ${paper}，由驱动选盒，也可手动指定。`,
+          };
+        }
+        if (matchingLoaded.length === 0) {
+          const summary = loadedTrays
+            .map((t) => `${t.name}(${t.loadedPaper})`)
+            .join("、");
+          const hasManual = capabilities.trays.some(
+            (t) => !t.isAuto && !t.loadedPaper,
+          );
+          return {
+            level: "warn",
+            text: hasManual
+              ? `各纸盒检测结果中未见已装 ${paper}（已检测：${summary}），请确认纸张或改选手动送纸。`
+              : `各纸盒检测结果中未见已装 ${paper}（已检测：${summary}），请确认打印机内已放置 ${paper} 纸张。`,
+          };
+        }
+      }
+    }
+    if (paper === "A4") return null;
+    return {
+      level: "info",
+      text: trayKey && trayKey !== "auto" ? `已指定纸盒，请核对是否装有 ${paper}。` : `已选择 ${paper}，未确认装纸信息，由驱动选盒。`,
+    };
+  }
+  if (paper === "A4") return null;
   const blob =
     `${printer?.name || ""} ${printer?.displayName || ""} ${printer?.description || ""} ${printer?.status || ""}`.toLowerCase();
   if (/pdf|virtual|foxit|wps|one.?note|xps|print to/.test(blob))
@@ -49,7 +170,7 @@ export function paperSupportHint(
 export interface PdfPrintOptions {
   deviceName: string;
   copies: number;
-  paper: "A4" | "A3" | "A5" | "A6" | "Letter" | "Legal";
+  paper: PrintPaperSize;
   landscape: boolean;
   color: boolean;
   duplex: "simplex" | "longEdge" | "shortEdge";
@@ -58,6 +179,10 @@ export interface PdfPrintOptions {
   scale: PrintScale;
   /** Page sequence after range filter. */
   pageOrder: PrintPageOrder;
+  /** Paper tray key ("auto", "bin:<id>", or "schema:<name>"). */
+  tray?: string;
+  /** When true, open the OS print dialog instead of silent native submission. */
+  useSystemDialog?: boolean;
 }
 export interface PdfPrintJob {
   /** Main-process job identity, never stored in user settings. */
@@ -75,12 +200,24 @@ export const printDefaults: PdfPrintOptions = {
   range: "",
   scale: "fit",
   pageOrder: "forward",
+  tray: "auto",
+  useSystemDialog: false,
 };
 const papers = ["A4", "A3", "A5", "A6", "Letter", "Legal"] as const;
 const duplexes = ["simplex", "longEdge", "shortEdge"] as const;
 const scales = ["fit", "actual", "shrink"] as const;
 const orders = ["forward", "reverse", "odd", "even"] as const;
+const trayPattern = /^(auto|bin:\d+|schema:[\w:.-]+)$/;
 export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
+  const trayValid =
+    value?.tray === undefined ||
+    (typeof value.tray === "string" &&
+      value.tray.length >= 1 &&
+      value.tray.length <= 120 &&
+      trayPattern.test(value.tray));
+  const systemDialogValid =
+    value?.useSystemDialog === undefined ||
+    typeof value.useSystemDialog === "boolean";
   if (
     !value ||
     typeof value.deviceName !== "string" ||
@@ -95,7 +232,9 @@ export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
     typeof value.landscape !== "boolean" ||
     typeof value.color !== "boolean" ||
     typeof value.range !== "string" ||
-    value.range.length > 500
+    value.range.length > 500 ||
+    !trayValid ||
+    !systemDialogValid
   )
     throw Error("请检查打印机、份数和纸张设置。");
   return {
@@ -108,6 +247,8 @@ export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
     range: value.range,
     scale: value.scale ?? "fit",
     pageOrder: value.pageOrder ?? "forward",
+    tray: value.tray || "auto",
+    useSystemDialog: Boolean(value.useSystemDialog),
   };
 }
 export function selectedPages(range: string, count: number): number[] {

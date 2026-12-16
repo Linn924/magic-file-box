@@ -253,8 +253,13 @@ PDF 的 [fileRange.ts](../src/modules/pdf/core/fileRange.ts) 适配 PDFDataRange
 2. [printing/window.ts](../electron/printing/window.ts) 管理文件汇入和预览联动；[usePrintQueue](../src/components/printing/usePrintQueue.ts) 管理当前窗口的参数、勾选、顺序、进度和失败状态。提交时冻结批次快照。
 3. [printing/index.ts](../electron/printing/index.ts) 保留任务与来源引用，创建或复用隐藏渲染窗口，分配任务 token。
 4. [PrintView](../src/components/printing/PrintView.vue) 消费任务，按格式加载渲染器。PDF、DOCX 和图片各自实现 [PrintRenderer](../src/types/printing.ts) 的 render/dispose。
-5. 渲染完成后带 token 报告 ready，主进程校验任务身份再提交系统打印。重复或迟到的回调不能重复提交。
-6. 窗口卸载调用 dispose 并清空宿主；PDF 取消渲染并释放文档/画布，图片释放对象 URL。失败、超时和来源关闭进入对应清理路径。
+5. 渲染完成后带 token 报告 ready，主进程校验任务身份。Windows 下默认走 [nativeWinPrint.ts](../electron/printing/nativeWinPrint.ts) + [winSpooler.ts](../electron/printing/winSpooler.ts) 原生提交：先以 `printToPDF` 生成精确版面 PDF，经 IPC `print:rasterize` / `print:raster-page` / `print:raster-done` 在隐藏渲染窗口中用 pdfjs-dist 光栅化为临时 PNG（存放在系统临时目录 `mfb-print-v2-<配置目录摘要>/job-*`，与 job.json 共用任务目录），再通过内置 .NET `PrintDocument` 携带精确 Win32 `PaperSize.RawKind`、`PaperSource.RawKind`、`Copies`、`Duplex`、`Color` 和 `Landscape` 提交。勾选“使用系统打印对话框”或非 Windows 平台时回退至 `webContents.print({ silent })`。
+6. 打印机能力与纸盒由 [capabilities.ts](../electron/printing/capabilities.ts)（有效结果会话级缓存、错误短缓存 10 秒、默认跳过常见虚拟打印机并保留手动刷新）通过 `winSpooler.queryWindowsPrinterRaw`（`-EncodedCommand` 调用内置 .NET）读取 `PrinterSettings` 与可选 `PrintCapabilities` XML，并经 [parseCapabilities.ts](../electron/printing/parseCapabilities.ts)（`saxes` 解析）合并纸盒、已装纸张（`MediaSizeLoaded`）、支持纸张、彩色与双面能力。IPC 通道 `print:capabilities` 通过 `trusted(event)` 校验。
+7. 窗口卸载调用 dispose 并清空宿主；PDF 取消渲染并释放文档/画布，图片释放对象 URL。失败、超时和来源关闭中止原生提交并进入对应清理路径。
+
+[printTemp.ts](../electron/printing/printTemp.ts) 按配置目录隔离任务，单页 PNG 至多 32 MiB，累计 254 MiB，另预留 2 MiB 给 UTF-8 任务 JSON，写入前计费并拒绝重复页。任务结束和退出时清理，删除失败会在下次任务前重试，仍被占用则拒绝新任务。启动时只回收本配置专用目录中符合命名约定的任务文件，不递归删除其他内容。该上限仅针对每项任务的临时文件。
+
+打印面板按设备切换同步清除旧纸盒和能力，屏蔽过期响应并锁定提交。同一设备的在途检测共享请求。静默提交前重新查询实体设备，自动模式仅在唯一匹配时绑定纸盒，多匹配或无充分信息时交给驱动。手选失效、已知冲突时拒绝静默提交。原生脚本只按明确的 ID 或无 ID 时的唯一同名纸盒匹配，失败时终止，系统对话框由用户自行确认。
 
 公共打印界面不负责格式解析。PDF 的 [printing 入口](../src/modules/pdf/printing/index.ts) 还提供栅格计划与纸张预览；[Word](../src/modules/word/printing/index.ts)与[图片](../src/modules/image/printing/index.ts)提供各自的输出实现。打印设置不再为只读尺寸清单额外扫描前 40 页，所选纸张、方向和缩放仍通过设置及排版示意显示。PDF 输出使用打印专用分辨率和裁切预算，与阅读倍率和画布布局分开。
 

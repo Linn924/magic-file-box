@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import type { PdfPrintOptions, PaperSupportHint } from "@shared/printing";
+import type {
+  PdfPrintOptions,
+  PaperSupportHint,
+  PrinterTray,
+} from "@shared/printing";
+import { DEFAULT_AUTO_TRAY } from "@shared/printing";
 defineProps<{
   modelValue: PdfPrintOptions;
   busy: boolean;
   paperHint?: PaperSupportHint | null;
+  trays?: PrinterTray[];
 }>();
 </script>
 <template>
@@ -57,6 +63,20 @@ defineProps<{
         <option value="odd">仅奇数页</option>
         <option value="even">仅偶数页</option>
       </select></label
+    ><label
+      >纸盒<select
+        v-model="modelValue.tray"
+        aria-label="打印纸盒"
+        :disabled="busy"
+      >
+        <option
+          v-for="tray in trays?.length ? trays : [DEFAULT_AUTO_TRAY]"
+          :key="tray.key"
+          :value="tray.key"
+        >
+          {{ tray.name }}{{ tray.loadedPaper ? `（已装 ${tray.loadedPaper}）` : "" }}
+        </option>
+      </select></label
     ><label class="print-range"
       >页码范围<input
         v-model="modelValue.range"
@@ -65,6 +85,12 @@ defineProps<{
       /><small
         >仅用于此文件；留空表示全部页。页序在范围筛选之后应用。</small
       ></label
+    ><label class="print-system-dialog"
+      ><input
+        v-model="modelValue.useSystemDialog"
+        type="checkbox"
+        :disabled="busy"
+      /><span>使用系统打印对话框（手动确认纸张、纸盒或驱动高级选项）</span></label
     ><p
       v-if="paperHint"
       class="paper-hint"

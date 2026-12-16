@@ -42,6 +42,10 @@ export interface DesktopBridge {
   arrangePrintWindows():Promise<void>;
   printPanelBusy(value:boolean):void;
   printers(): Promise<import("./printing").Printer[]>;
+  printerCapabilities(deviceName: string, refresh?: boolean): Promise<import("./printing").PrinterCapabilities>;
+  onPrintRasterize(handler: (req: { token: string; pdfBytes: Uint8Array; dpi: number }) => void): () => void;
+  printRasterPage(token: string, pageIndex: number, pngBytes: Uint8Array): Promise<void>;
+  printRasterDone(token: string, pageCount: number, error?: string): Promise<void>;
   openPrintQueue(): Promise<string>;
   dropPrintPdfs(files:File[]):Promise<PreviewFile[]>;
   selectPrintPdfs(): Promise<PreviewFile[]>;

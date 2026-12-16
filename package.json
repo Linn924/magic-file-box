@@ -76,6 +76,7 @@
       "electron-dist/main.cjs",
       "electron-dist/preload.cjs",
       "electron-dist/sourceProviders.cjs",
+      "electron-dist/winSpooler.cjs",
       "assets/**/*",
       "package.json"
     ],

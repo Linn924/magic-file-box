@@ -94,7 +94,16 @@
 .print-printer-bar .batch-printer{display:flex;align-items:center;gap:8px;min-width:min(280px,100%);flex:1;margin:0}
 .print-printer-bar .batch-printer span{font-weight:600;font-size:12px}
 .print-printer-bar select{flex:1;min-width:140px;height:28px;border:1px solid var(--field-border);border-radius:6px;background-color:var(--field-bg);padding:0 8px}
-.capability-chips{display:flex;gap:6px;flex-wrap:wrap}
+.capability-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.refresh-capabilities{height:24px;min-width:24px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.printer-trays-bar{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:4px;border-top:1px solid var(--line);font-size:11px}
+.tray-label{font-weight:600;color:var(--muted);margin-right:2px}
+.tray-chip{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.tray-chip.loaded{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft);color:var(--accent)}
+.tray-meta{color:var(--muted);font-size:11px}
+.print-options .print-system-dialog{grid-column:1/-1;flex-direction:row;align-items:center;gap:6px;color:var(--text);cursor:pointer;line-height:1.4}
+.print-workspace .print-options .print-system-dialog input[type="checkbox"]{width:14px;height:14px;padding:0;margin:0;flex-shrink:0;cursor:pointer}
+.print-workspace .print-options .print-system-dialog input[type="checkbox"]:disabled{cursor:not-allowed}
 .chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .chip.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .print-empty-warn{color:#b45309!important;font-size:12px!important;margin:0}

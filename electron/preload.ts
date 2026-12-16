@@ -85,6 +85,17 @@ const bridge: DesktopBridge = {
       files.map((file) => webUtils.getPathForFile(file)),
     ),
   printers: () => ipcRenderer.invoke("print:printers"),
+  printerCapabilities: (deviceName, refresh) => ipcRenderer.invoke("print:capabilities", deviceName, refresh === true),
+  onPrintRasterize: (handler) => {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      req: { token: string; pdfBytes: Uint8Array; dpi: number },
+    ) => handler(req);
+    ipcRenderer.on("print:rasterize", listener);
+    return () => ipcRenderer.removeListener("print:rasterize", listener);
+  },
+  printRasterPage: (token, pageIndex, pngBytes) => ipcRenderer.invoke("print:raster-page", token, pageIndex, pngBytes),
+  printRasterDone: (token, pageCount, error) => ipcRenderer.invoke("print:raster-done", token, pageCount, error),
   openPrintQueue: () => ipcRenderer.invoke("print:open-queue"),
   selectPrintPdfs: () => ipcRenderer.invoke("print:select"),
   printPdf: (job) => ipcRenderer.invoke("print:submit", job),

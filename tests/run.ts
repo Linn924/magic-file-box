@@ -113,6 +113,7 @@ if(selected.includes('word')||selected.includes('wordnav')||selected.includes('a
 if(selected.includes('text')||selected.includes('syntax')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/text/tests/syntaxUnit.ts']);
 if(selected.includes('text')||selected.includes('appearance')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/text/tests/appearanceUnit.ts']);
 if(selected.includes('updates')||selected.includes('all'))run(process.execPath,['--import','tsx','tests/updateUnit.ts']);
+if(selected.includes('printing')||selected.includes('nonpdfprinting')||selected.includes('all'))run(process.execPath,['--import','tsx','tests/printingCapabilitiesUnit.ts']);
 if(selected.includes('pdfspread')||selected.includes('pdfenhancements')||selected.includes('pdf')||selected.includes('pdfperf')||selected.includes('pdfchain')||selected.includes('all')) {
   run(process.execPath,['--import','tsx','src/modules/pdf/tests/searchMemory.ts']);
   run(process.execPath,['--import','tsx','src/modules/pdf/tests/enhancementsUnit.ts']);
@@ -134,7 +135,7 @@ await build({
   bundle: true,
   platform: "node",
   format: "cjs",
-  external: ["electron","electron-updater","electron-updater/*", "../electron-dist/main.cjs"],
+  external: ["electron","electron-updater","electron-updater/*", "../electron-dist/main.cjs", "../electron-dist/winSpooler.cjs"],
   target: "node22",
 });
 run(electron as unknown as string, [

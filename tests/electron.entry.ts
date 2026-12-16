@@ -14,6 +14,7 @@ import excelbackground from '@/modules/excel/tests/background';
 import sources from './suites/fileSources';
 import sourcelifecycle from './suites/sourceLifecycle';
 import {installPreviewLoadDriver} from './previewLoadDriver';
+import {installPrintTestDriver} from './printTestDriver';
 import tablifecycle from './suites/tabLifecycle';
 import settingslayout from './suites/settingsLayout';
 import visual from "./suites/visual";
@@ -77,11 +78,18 @@ app.on("browser-window-created", (_event, win) => {
   });
 });
 const requested = process.argv[process.argv.indexOf("--suite") + 1] || "all";
+if (requested.split(',').some(name=>['printing','nonpdfprinting'].includes(name))) {
+  app.on('web-contents-created',(_event,wc)=>{
+    wc.getPrintersAsync=async()=>{throw Error('Missing simulated printer enumeration');};
+    wc.print=()=>{throw Error('Missing simulated print submission');};
+  });
+}
 if(requested==='all'||requested.split(',').includes('pdfsearchisolation'))installPdfSearchDriver();
 const formatIndex=process.argv.indexOf('--formats'),formats=formatIndex<0?undefined:new Set((process.argv[formatIndex+1]||'').split(','));
 if(formats&&[...formats].some(value=>!testFormats.includes(value as typeof testFormats[number])))throw Error('未知文件类型筛选。');
 if(requested==='all'||requested.split(',').some(name=>['updates','notices','notificationprefs','controls'].includes(name)))installUpdateTestDriver();
 if(requested==='all'||requested.split(',').some(name=>['core','loading','sources','sourcelifecycle','tablifecycle'].includes(name)))installPreviewLoadDriver();
+installPrintTestDriver();
 const program =
   require("../electron-dist/main.cjs") as typeof import("../electron/main");
 const results: string[] = [];

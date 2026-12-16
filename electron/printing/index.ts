@@ -3,10 +3,14 @@ import path from "node:path";
 import { randomUUID } from 'node:crypto';
 import { trusted, protectWindow } from "../security";
 import { preparePreviewFile,loadPreparedFile,retainPreparedFiles,discardUnownedFiles } from "../files";
-import { validatePrintOptions, type PdfPrintJob, type PrintSubmitResult } from "@shared/printing";
+import { validatePrintOptions, isVirtualPrinterName, type PdfPrintJob, type PrintSubmitResult } from "@shared/printing";
+import { getPrinterCapabilities } from "./capabilities";
+import { setupNativeWinPrintIpc, submitNativeWinPrint } from "./nativeWinPrint";
 interface ActiveJob {
   owner: number;
   job?: PdfPrintJob;
+  fileName: string;
+  abortController: AbortController;
   resolve: (result:PrintSubmitResult) => void;
   reject: (e: Error) => void;
   window: BrowserWindow;
@@ -21,6 +25,15 @@ let queue = Promise.resolve();
 let worker: BrowserWindow | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 export function setupPrinting(local: Session) {
+  setupNativeWinPrintIpc();
+  ipcMain.handle("print:capabilities", async (event, deviceName: unknown, refresh?: unknown) => {
+    trusted(event);
+    if (typeof deviceName !== "string" || !deviceName.trim() || deviceName.length > 260) {
+      throw Error("打印机名称无效。");
+    }
+    if (!(await event.sender.getPrintersAsync()).some(p=>p.name===deviceName)) throw Error("打印机不可用，请重新选择。");
+    return await getPrinterCapabilities(deviceName, refresh === true);
+  });
   ipcMain.handle("print:drop",async(event,paths:unknown)=>{trusted(event);if(!Array.isArray(paths)||paths.some(p=>typeof p!=="string"||!path.isAbsolute(p)))throw Error("请只拖入本机文件。");
     const allowed=new Set(["pdf","png","jpg","jpeg","webp","gif","bmp","svg","docx"]);
     if(paths.some(name=>!allowed.has(path.extname(name).slice(1).toLowerCase())))throw Error('支持 PDF、图片和 DOCX。');
@@ -136,6 +149,8 @@ export function setupPrinting(local: Session) {
           jobs.set(id, {
             owner: owner.id,
             token,
+            fileName: file.name,
+            abortController: new AbortController(),
             job: { file, options, token },
             window: win,
             timer,
@@ -182,25 +197,60 @@ export function setupPrinting(local: Session) {
       return;
     }
     entry.submitting = true;
-    event.sender.print(
-      {
-        silent: true,
-        deviceName: options.deviceName,
-        copies: options.copies,
-        pageSize: options.paper,
-        landscape: options.landscape,
-        color: options.color,
-        duplexMode: options.duplex,
-        printBackground: true,
-        margins: { marginType: "none" },
-      },
-      (success, reason) => {
+    if (options.useSystemDialog === true || process.platform !== "win32") {
+      event.sender.print(
+        {
+          silent: !options.useSystemDialog,
+          deviceName: options.deviceName,
+          copies: options.copies,
+          pageSize: options.paper,
+          landscape: options.landscape,
+          color: options.color,
+          duplexMode: options.duplex,
+          printBackground: true,
+          margins: { marginType: "none" },
+        },
+        (success, reason) => {
+          if (jobs.get(event.sender.id) !== entry) return;
+          const cancelled=/^(cancelled|canceled|print job cancel(?:led|ed))$/i.test(String(reason||'').trim());
+          const result:PrintSubmitResult=success?{status:'submitted'}:cancelled?{status:'cancelled'}:{status:'failed',reason:String(reason||'未知驱动错误')};
+          finish(event.sender.id,success?undefined:Error(reason||'打印提交未完成'),token,result);
+        },
+      );
+      return;
+    }
+    void (async () => {
+      try {
+        const capabilities = await getPrinterCapabilities(options.deviceName, !isVirtualPrinterName(options.deviceName));
+        if (entry.abortController.signal.aborted) return;
+        const result = await submitNativeWinPrint({
+          webContents: event.sender,
+          token,
+          options,
+          documentName: entry.fileName,
+          capabilities,
+          signal: entry.abortController.signal,
+        });
         if (jobs.get(event.sender.id) !== entry) return;
-        const cancelled=/^(cancelled|canceled|print job cancel(?:led|ed))$/i.test(String(reason||'').trim());
-        const result:PrintSubmitResult=success?{status:'submitted'}:cancelled?{status:'cancelled'}:{status:'failed',reason:String(reason||'未知驱动错误')};
-        finish(event.sender.id,success?undefined:Error(reason||'打印提交未完成'),token,result);
-      },
-    );
+        finish(
+          event.sender.id,
+          result.status === "submitted"
+            ? undefined
+            : Error(result.reason || "打印提交未完成"),
+          token,
+          result,
+        );
+      } catch (err) {
+        if (jobs.get(event.sender.id) !== entry) return;
+        const message = err instanceof Error ? err.message : String(err);
+        finish(
+          event.sender.id,
+          err instanceof Error ? err : Error(message),
+          token,
+          { status: "failed", reason: message },
+        );
+      }
+    })();
   });
 }
 import type { PdfPrintOptions } from "@shared/printing";
@@ -213,6 +263,7 @@ function finish(id: number, error?: Error,token?:string,result?:PrintSubmitResul
   preparedOptions.delete(id);
   clearTimeout(entry.timer);
   if (error) {
+    entry.abortController.abort();
     if (worker === entry.window) worker = undefined;
     if (!entry.window.isDestroyed()) entry.window.destroy();
   } else {

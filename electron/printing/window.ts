@@ -7,6 +7,7 @@ import { retainPreparedFiles, releasePreparedOwner } from '../files';
 export function setupPrintWindow(
   local: Session,
   openPreview: (files: PreviewFile[]) => Promise<BrowserWindow>,
+  getBackground?: () => string,
 ) {
   let quitting=false;app.on("before-quit",()=>{quitting=true;});
   let panel: BrowserWindow | undefined,
@@ -55,6 +56,7 @@ export function setupPrintWindow(
         x: area.x + area.width - width,
         y: area.y,
         show: false,
+        backgroundColor: getBackground?.(),
         autoHideMenuBar: true,
         webPreferences: {
           preload: path.join(__dirname, "preload.cjs"),
@@ -82,18 +84,19 @@ export function setupPrintWindow(
         incoming.length = 0;
         busy = false;
       });
+      retainPreparedFiles(panel.webContents.id, list);
       loading = panel
         .loadURL("preview://local/index.html?print-panel=1")
         .then(() => {}).catch(error=>{if(panel&&!panel.isDestroyed())panel.destroy();throw error;});
-      await loading;
       panel.show();
+      await loading;
     } else {
       await loading;
       panel.webContents.send("print:incoming");
       panel.show();
       panel.focus();
+      if(panel&&!panel.isDestroyed())retainPreparedFiles(panel.webContents.id,list);
     }
-    if(panel&&!panel.isDestroyed())retainPreparedFiles(panel.webContents.id,list);
   });
   ipcMain.handle("print:panel-files", (event) => {
     trusted(event);

@@ -2,8 +2,12 @@
 import './print-panel.css';
 import { onMounted, onBeforeUnmount, ref, watch, toRaw, computed } from "vue";
 import type { PreviewFile } from "@shared/contracts";
-import type { Printer } from "@shared/printing";
-import { paperSupportHint } from "@shared/printing";
+import type {
+  PdfPrintOptions,
+  Printer,
+  PrinterCapabilities,
+} from "@shared/printing";
+import { DEFAULT_AUTO_TRAY, paperSupportHint } from "@shared/printing";
 import {PdfPaperPreview as PaperPreview} from "@/modules/pdf/printing";
 import PrintOptions from "./PrintOptions.vue";
 import { usePrintQueue } from "./usePrintQueue";
@@ -56,6 +60,7 @@ async function openQueue() {
   }
 }
 onBeforeUnmount(() => {
+  unmounted = true;
   incomingCleanup?.();
   themeCleanup?.();
 });
@@ -74,44 +79,100 @@ async function dropFiles(event: DragEvent) {
   }
 }
 const printers = ref<Printer[]>([]),
+  printersLoading = ref(true),
   error = ref(""),
-  queueNote = ref("");
+  queueNote = ref(""),
+  printerCaps = ref<PrinterCapabilities | null>(null),
+  capsLoading = ref(false);
+let capsSeq = 0;
+let unmounted = false;
 
-/** Best-effort hints from driver strings; never blocks printing. */
+async function loadCapabilities(name: string, refresh = false) {
+  const seq = ++capsSeq;
+  if (!name) {
+    printerCaps.value = null;
+    capsLoading.value = false;
+    return;
+  }
+  capsLoading.value = true;
+  try {
+    const caps = await window.localPreview.printerCapabilities(name, refresh);
+    if (unmounted || seq !== capsSeq || deviceName.value !== name) return;
+    printerCaps.value = caps;
+  } catch {
+    if (unmounted || seq !== capsSeq || deviceName.value !== name) return;
+    printerCaps.value = null;
+  } finally {
+    if (!unmounted && seq === capsSeq) capsLoading.value = false;
+  }
+}
+
+watch(deviceName, (name) => {
+  printerCaps.value = null;
+  for (const row of files.value) row.options.tray = "auto";
+  void loadCapabilities(name, false);
+}, {flush:"sync"});
+
+const availableTrays = computed(() =>
+  printerCaps.value?.trays?.length ? printerCaps.value.trays : [DEFAULT_AUTO_TRAY],
+);
+const detectedTrays = computed(() =>
+  availableTrays.value.filter((t) => !t.isAuto),
+);
+
+/** Prefer real Windows driver capabilities; fall back to driver string heuristics. */
 const capabilities = computed(() => {
   const p = printers.value.find((x) => x.name === deviceName.value);
   const blob = `${p?.description || ""} ${p?.status || ""} ${p?.displayName || ""}`.toLowerCase();
-  const duplex =
+  const fallbackDuplex =
     /duplex|双面|long.?edge|short.?edge/.test(blob) ||
     /pdf|virtual|虚拟/.test(p?.name?.toLowerCase() || "");
-  const color =
+  const fallbackColor =
     !/mono|黑白|black.?only/.test(blob) &&
     (blob.includes("color") ||
       /pdf|virtual|虚拟/.test(p?.name?.toLowerCase() || "") ||
       !blob);
-  return { duplex, color };
+  const caps = printerCaps.value;
+  if (caps?.source === "windows") {
+    return {
+      duplex: caps.duplex !== null ? caps.duplex : fallbackDuplex,
+      color: caps.color !== null ? caps.color : fallbackColor,
+    };
+  }
+  return { duplex: fallbackDuplex, color: fallbackColor };
 });
-function hintFor(paper: NonNullable<Parameters<typeof paperSupportHint>[0]>) {
-  return paperSupportHint(paper, {
-    name: deviceName.value,
-    displayName: printers.value.find((p) => p.name === deviceName.value)
-      ?.displayName,
-    description: printers.value.find((p) => p.name === deviceName.value)
-      ?.description,
-    status: printers.value.find((p) => p.name === deviceName.value)?.status,
-  });
+function hintFor(row: { options: PdfPrintOptions }) {
+  if (row.options.useSystemDialog) return {level:"info" as const,text:"请在系统打印对话框中确认纸张和纸盒。"};
+  if (capsLoading.value) return null;
+  if (row.options.tray && row.options.tray !== "auto" && !availableTrays.value.some(t=>t.key===row.options.tray))
+    return {level:"warn" as const,text:"所选纸盒已失效，请重新选择或使用系统打印对话框。"};
+  const p = printers.value.find((x) => x.name === deviceName.value);
+  return paperSupportHint(
+    row.options.paper,
+    {
+      name: deviceName.value,
+      displayName: p?.displayName,
+      description: p?.description,
+      status: p?.status,
+    },
+    printerCaps.value ?? undefined,
+    row.options.tray,
+  );
 }
-/** Files that warn about non-A4 / virtual printer paper support. */
+function trayLabel(key?: string) {
+  if (!key || key === "auto") return "自动选择";
+  return availableTrays.value.find((t) => t.key === key)?.name || key;
+}
+/** Files that warn about paper support or tray loaded-paper mismatch. */
 const paperWarnings = computed(() =>
   files.value
-    .map((row) => ({ id: row.file.id, paper: row.options.paper, hint: hintFor(row.options.paper) }))
+    .map((row) => ({ id: row.file.id, paper: row.options.paper, hint: hintFor(row) }))
     .filter((x) => x.hint),
 );
 
 onMounted(async () => {
   document.title = "打印设置";
   incomingCleanup = window.localPreview.onPrintIncoming(() => void receive());
-  await receive();
   const apply = (s: import("@shared/contracts").Settings) => {
     document.documentElement.dataset.theme =
       s.theme === "system"
@@ -120,13 +181,19 @@ onMounted(async () => {
           : "light"
         : s.theme;
   };
-  apply(await window.localPreview.getSettings());
   themeCleanup = window.localPreview.onSettings(apply);
+  const printersTask = window.localPreview.printers();
+  const settingsTask = window.localPreview.getSettings().then(apply);
+  await Promise.all([receive(), settingsTask]);
   try {
-    printers.value = await window.localPreview.printers();
-    deviceName.value = printers.value[0]?.name || "";
+    printers.value = await printersTask;
+    const preferred =
+      printers.value.find((p) => p.isDefault) ?? printers.value[0];
+    deviceName.value = preferred?.name || "";
   } catch (e) {
     error.value = printError(e);
+  } finally {
+    printersLoading.value = false;
   }
 });
 async function choose() {
@@ -199,15 +266,44 @@ const orderLabel = (o?: string) =>
         <div class="capability-chips" aria-label="打印机能力提示">
           <span class="chip" :class="{ on: capabilities.color }">彩色</span>
           <span class="chip" :class="{ on: capabilities.duplex }">双面</span>
+          <button
+            type="button"
+            class="icon-only-btn refresh-capabilities"
+            :disabled="busy || !deviceName || capsLoading"
+            title="重新检测打印机纸盒与能力"
+            aria-label="重新检测打印机能力"
+            @click="loadCapabilities(deviceName, true)"
+          >
+            <svg class="btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9L13.5 5.5" />
+              <path d="M13.5 2.5v3h-3" />
+            </svg>
+            <span class="sr-only">刷新打印机能力</span>
+          </button>
+        </div>
+        <div v-if="deviceName" class="printer-trays-bar" aria-label="已检测纸盒">
+          <span class="tray-label">纸盒</span>
+          <span v-if="capsLoading" class="tray-meta">正在检测纸盒与纸张能力…</span>
+          <template v-else-if="detectedTrays.length">
+            <span
+              v-for="tray in detectedTrays"
+              :key="tray.key"
+              class="tray-chip"
+              :class="{ loaded: Boolean(tray.loadedPaper) }"
+            >
+              {{ tray.name }}<template v-if="tray.loadedPaper"> · {{ tray.loadedPaper }}</template>
+            </span>
+          </template>
+          <span v-else class="tray-meta">{{ printerCaps?.warning || "驱动未公开具体纸盒，将使用自动选择" }}</span>
         </div>
       </div>
 
-      <p v-if="!printers.length" class="print-empty-warn">
+      <p v-if="!printersLoading && !printers.length" class="print-empty-warn">
         未找到打印机。可在 Windows 中添加，或使用「导出为 PDF」类虚拟打印机。
       </p>
       <p v-if="queueNote" class="queue-note" role="status">{{ queueNote }}</p>
 
-      <p v-if="paperWarnings.length" class="paper-hint warn" role="status">
+      <p v-if="paperWarnings.length" class="paper-hint" :class="paperWarnings[0]!.hint!.level" role="status">
         {{ paperWarnings[0]!.hint!.text }}
       </p>
 
@@ -282,11 +378,17 @@ const orderLabel = (o?: string) =>
               <template v-if="row.options.pageOrder && row.options.pageOrder !== 'forward'">
                 · {{ orderLabel(row.options.pageOrder) }}
               </template>
+              <template v-if="row.options.tray && row.options.tray !== 'auto'">
+                · {{ trayLabel(row.options.tray) }}
+              </template>
+              <template v-if="row.options.useSystemDialog">
+                · 系统对话框
+              </template>
               <span
-                v-if="hintFor(row.options.paper)"
+                v-if="hintFor(row)"
                 class="paper-chip"
-                :class="hintFor(row.options.paper)!.level"
-                :title="hintFor(row.options.paper)!.text"
+                :class="hintFor(row)!.level"
+                :title="hintFor(row)!.text"
               >纸张提示</span>
             </span>
             <button
@@ -322,8 +424,9 @@ const orderLabel = (o?: string) =>
               <PrintOptions
                 v-if="row.expanded"
                 :model-value="row.options"
-                :busy="busy"
-                :paper-hint="hintFor(row.options.paper)"
+                :busy="busy || capsLoading"
+                :trays="availableTrays"
+                :paper-hint="hintFor(row)"
               />
             </div>
           </div>
@@ -351,8 +454,8 @@ const orderLabel = (o?: string) =>
           v-else
           type="button"
           class="primary print-go"
-          :disabled="!selectedCount || !deviceName"
-          @click="start"
+          :disabled="!selectedCount || !deviceName || capsLoading"
+          @click="!capsLoading && start()"
         >
           打印所选文件（{{ selectedCount }}）
         </button>
