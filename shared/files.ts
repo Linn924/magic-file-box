@@ -18,13 +18,10 @@ export interface PreviewFile {
     /** Session-only unlock state; never included in application settings. */
     pdfPassword?: string;
     pdfPrintAllowed?: boolean;
-    /** PDF marks exist only in the active in-memory preview session. */
-    pdfNotes?: PdfTemporaryMark[];
     /** Session-only physical page and row progress; survives automatic regrouping. */
     pdfReading?: {page:number;fraction:number};
     image?: {rotate:0|90|180|270;originalPixels:boolean};
     text?: {folded:number[]};
-    excelDraft?: import("./excelEditing").ExcelDraft;
     markdownAnchor?:string;
     markdown?:{source:boolean;outline:boolean};
     /** Dismissed preview messages, scoped to this in-memory file session. */
@@ -34,17 +31,16 @@ export interface PreviewFile {
       columns: number;
       rows: number;
       widths: Record<string, number>;
+      filters?: SheetFilter[];
     };
     /** Word temporary table column widths: `tableIndex:colIndex` → px. */
     word?: { widths: Record<string, number>; outline?: boolean };
   };
 }
-export interface PdfTemporaryMark {
-  id:string;
-  page:number;
-  quote:string;
-  content:string;
-  kind:'highlight'|'note';
-  rotation:0|90|180|270;
-  rects:Array<{x:number;y:number;width:number;height:number}>;
+
+/** Preview-only row indices. No cell contents or workbook bytes in the filter state. */
+export interface SheetFilter {
+  sheet: string;
+  range: string;
+  columns: { column: number; excluded: number[] }[];
 }

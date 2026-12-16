@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue';
-import { useExclusive } from '@/composables/useExclusive';
 import { useApplication } from '@/composables/useApplication';
 import HomeView from '@/components/app/HomeView.vue';
 import UpdateNoticeHost from '@/components/updates/UpdateNoticeHost.vue';
@@ -11,7 +10,6 @@ import { provideNotificationPolicy } from '@/composables/useNotificationTimeout'
 const PreviewWorkspace = defineAsyncComponent(() => import('@/components/preview/PreviewWorkspace.vue'));
 const SettingsPanel = defineAsyncComponent(() => import('@/components/settings/SettingsPanel.vue'));
 
-const { effect } = useExclusive();
 const {
   isPreview,
   waitingForFiles,
@@ -57,9 +55,7 @@ provideNotificationPolicy(() => settings.value.notificationDuration, () => showS
       @open="select"
       @settings="showSettings = true"
       @toggle-theme="toggleTheme"
-    >
-      <component :is="effect" v-if="effect" />
-    </HomeView>
+    />
     <PreviewWorkspace
       v-else
       ref="tabStrip"

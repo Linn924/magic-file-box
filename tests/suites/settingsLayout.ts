@@ -6,7 +6,7 @@ const suite: Suite = async c => {
   const win = c.home;
   const settings = c.program.settings.get(), bounds = win.getBounds();
   const zoom = win.webContents.getZoomFactor(), maximized = win.isMaximized();
-  const groups = ['appearance', 'windows', 'printing', 'updates', 'exclusive'];
+  const groups = ['appearance', 'windows', 'printing', 'updates'];
   const click = async (target: BrowserWindow, selector: string) => {
     const point = await c.evaluate<{x: number; y: number}>(target, `(() => {
       const element = document.querySelector(${JSON.stringify(selector)}), r = element.getBoundingClientRect();
@@ -47,14 +47,14 @@ const suite: Suite = async c => {
       win.setSize(width, height);
       await c.pause(160);
       await c.click(win, '.settings-button');
-      await c.check(win, 'all settings load together', "!!document.querySelector('.appearance-open') && !!document.querySelector('.exclusive-status') && !!document.querySelector('.update-check')");
+      await c.check(win, 'all settings load together', "!!document.querySelector('.appearance-open') && !!document.querySelector('.update-check')");
       assert.deepEqual(await c.evaluate(win, "[...document.querySelectorAll('.settings-nav button')].map(b=>b.getAttribute('aria-controls'))"), groups.map(id => 'settings-' + id));
       assert.deepEqual(await c.evaluate(win, "[...document.querySelectorAll('.settings-content > .settings-group')].map(s=>s.id)"), groups.map(id => 'settings-' + id));
-      const fieldGroups = await c.evaluate(win, "Object.fromEntries(['theme','soft-dark-paper','notification-duration','open-home-action','close-action','multi-mode','default-zoom','maximize','print-entry','check-updates','exclusive-key'].map(id=>[id,document.getElementById(id).closest('.settings-group').id]))");
+      const fieldGroups = await c.evaluate(win, "Object.fromEntries(['theme','soft-dark-paper','notification-duration','open-home-action','close-action','multi-mode','default-zoom','maximize','print-entry','check-updates'].map(id=>[id,document.getElementById(id).closest('.settings-group').id]))");
       assert.deepEqual(fieldGroups, {
         theme: 'settings-appearance', 'soft-dark-paper': 'settings-appearance', 'notification-duration':'settings-appearance', 'open-home-action': 'settings-windows', 'close-action': 'settings-windows',
         'multi-mode': 'settings-windows', 'default-zoom': 'settings-windows', maximize: 'settings-windows',
-        'print-entry': 'settings-printing', 'check-updates': 'settings-updates', 'exclusive-key': 'settings-exclusive',
+        'print-entry': 'settings-printing', 'check-updates': 'settings-updates',
       });
       const name = width + 'x' + height + '-' + factor;
       await c.check(win, 'only settings content scrolls and navigation fits ' + name, fixedChrome);
@@ -65,7 +65,7 @@ const suite: Suite = async c => {
         await c.check(win, 'header footer and navigation stay reachable ' + id + ' ' + name, fixedChrome);
       }
       assert.deepEqual(await c.evaluate(win, "[document.querySelector('.settings-panel > header'),document.querySelector('.settings-footer')].map(e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom]})"), before);
-      await c.snapshot(win, 'settings-exclusive-' + name);
+      await c.snapshot(win, 'settings-updates-' + name);
 
       await c.evaluate(win, `(() => {
         const body = document.querySelector('.settings-content'), section = document.querySelector('#settings-windows');
@@ -96,7 +96,7 @@ const suite: Suite = async c => {
     const preview = await c.open('text.txt');
     try {
       await c.click(preview, '.settings-button');
-      await c.check(preview, 'preview shares grouped settings', "document.querySelectorAll('.settings-nav button').length === 5");
+      await c.check(preview, 'preview shares grouped settings', "document.querySelectorAll('.settings-nav button').length === 4");
       await click(preview, '[aria-controls="settings-printing"]');
       await c.check(preview, 'preview group navigation aligns', aligned('printing'));
       await c.evaluate(preview, "(() => {const e=document.querySelector('#print-entry');e.value='current';e.dispatchEvent(new Event('change',{bubbles:true}))})()");

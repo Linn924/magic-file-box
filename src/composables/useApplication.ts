@@ -2,7 +2,6 @@ import {onMounted, onBeforeUnmount, provide, ref, shallowRef, nextTick} from 'vu
 import {useImmersive} from './useImmersive';
 import {useUpdateRestart} from './useUpdateRestart';
 import {useAppSettings} from './useAppSettings';
-import {waitForFileEdits} from '@/services/pendingEdits';
 import {removeHomeStartup} from '@/services/startup';
 import type {PreviewFile} from '@shared/files';
 import type {TabStripHandle} from '@/components/app/types';
@@ -14,7 +13,7 @@ export function useApplication() {
   const openingFileId = ref("");
   const immersive = useImmersive(isPreview);
   const files = shallowRef<PreviewFile[]>([]);
-  const updateLocked=useUpdateRestart(files);
+  const updateLocked=useUpdateRestart();
   const active = ref("");
   const showSettings = ref(false);
   const error = ref("");
@@ -124,8 +123,7 @@ export function useApplication() {
       dragging.value = false;
     }
   }
-  async function closeTab(id: string,transferred=false) {
-    if(!transferred&&!await window.localPreview.confirmDiscard(id))return;
+  function closeTab(id: string) {
     window.localPreview.release(id);
     const index = files.value.findIndex((f) => f.id === id);
     files.value = files.value.filter((f) => f.id !== id);
@@ -215,7 +213,7 @@ export function useApplication() {
     window.addEventListener("keydown", key);
     cleanups.push(window.localPreview.onOpenSettings(()=>{showSettings.value=true;}));
     await initializeSettings();
-    cleanups.push(window.localPreview.onRemove(id=>{void closeTab(id,true);}));
+    cleanups.push(window.localPreview.onRemove(closeTab));
     cleanups.push(window.localPreview.onPreviewIncoming(file=>{if(!files.value.some(f=>f.id===file.id))files.value=[...files.value,file];active.value=file.id;tabAlignMode='center';void alignActiveTab('center');}));
     cleanups.push(
       window.localPreview.onPreviewPrintFile((file) => {
@@ -227,11 +225,9 @@ export function useApplication() {
       }),
     );
     cleanups.push(
-      window.localPreview.onExport(async (id) => {
+      window.localPreview.onExport((id) => {
         const file = files.value.find((f) => f.id === id);
         if (!file) return;
-        await waitForFileEdits(file);
-        if(!files.value.includes(file))return;
         const tab = document.querySelector(`[data-file-id="${id}"]`);
         const zoom =
           Number(

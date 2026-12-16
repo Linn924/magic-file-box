@@ -1,6 +1,8 @@
+import { checkReading } from './reading';
 import type { Suite } from "../../../../tests/context";
 import { checkResize } from "../../../../tests/resize";
 const suite: Suite = async (c) => {
+  await checkReading(c);
   let win = await c.open("styled.xlsx");
   await c.check(
     win,
@@ -88,13 +90,11 @@ const suite: Suite = async (c) => {
   try {
   await c.check(win,'Excel zoomed locate lands in actual visible cell',"(()=>{const r=document.querySelector('.table-wrap').getBoundingClientRect(),row=document.querySelector('tr[data-row=\"149\"]');if(!row)return false;const b=row.getBoundingClientRect();return b.top>=r.top&&b.top<r.bottom})()");
   } catch(error){throw Error(String(error)+' '+JSON.stringify(await c.evaluate(win,"(()=>{const root=document.querySelector('.table-wrap'),row=document.querySelector('tr[data-row=\\\"149\\\"]');return {top:root.scrollTop,scale:document.querySelector('.sheet-surface').style.zoom,root:root.getBoundingClientRect().toJSON(),row:row?.getBoundingClientRect().toJSON(),first:document.querySelector('tbody tr[data-row]')?.dataset.row}})()")));}
-  await c.click(win,'.excel-edit-toggle');
-  const editPosition=await c.evaluate<{top:number;left:number}>(win,"(()=>{const s=document.querySelector('.table-wrap');return {top:s.scrollTop,left:s.scrollLeft}})()");
-  await c.evaluate(win,"document.querySelector('.spreadsheet td[data-address=\"C152\"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
-  await c.check(win,'zoomed inline edit preserves the scrolled viewport',`(()=>{const s=document.querySelector('.table-wrap');return !!document.querySelector('.excel-inline-input')&&Math.abs(s.scrollTop-${editPosition.top})<2&&Math.abs(s.scrollLeft-${editPosition.left})<2})()`);
-  await c.evaluate(win,"document.querySelector('.excel-inline-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))");
-  await c.check(win,'zoomed edit commit does not align target to top left',`(()=>{const s=document.querySelector('.table-wrap');return document.querySelector('.excel-selected-cell').dataset.address==='C153'&&Math.abs(s.scrollTop-${editPosition.top})<2&&Math.abs(s.scrollLeft-${editPosition.left})<2})()`);
-  await c.click(win,'.excel-edit-toggle');
+  await c.evaluate(win,"document.querySelector('td[data-address=C152]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+  await c.check(win,'double click keeps the workbook read-only',
+    "!document.querySelector('.excel-inline-input,.excel-cell-input,.excel-edit-toggle,.excel-save-copy,[aria-label=副本格式],.spreadsheet [contenteditable]')");
+  await c.check(win,'no workbook write or paste bridge',
+    "['markModified','confirmDiscard','saveExcelCopy','excelClipboard','excelRegionClipboard'].every(k=>!(k in window.localPreview))");
   await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='100';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
     await c.check(
     win,

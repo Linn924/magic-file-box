@@ -19,12 +19,9 @@ self.onmessage = async (event: MessageEvent<WorkbookRequest>) => {
     try { appearance = workbookAppearance(loaded.styled); }
     catch { loaded.warning = '部分样式或图片无法还原，已使用基础表格预览；单元格数据仍可查看。'; }
     loaded.styled = undefined;
-    // Internal ZIP/shared-string tables are unnecessary for display or in-memory edits.
-    // Export still starts from the protected source bytes through the existing writer.
+    // Send only the sheet metadata needed by the preview.
     await send({ kind: 'book', styled: Boolean(appearance), book: {
       SheetNames: loaded.book.SheetNames, Workbook: loaded.book.Workbook,
-      Props: loaded.book.Props, Custprops: loaded.book.Custprops,
-      SSF: (loaded.book as typeof loaded.book & { SSF?: Record<string, string> }).SSF,
     } });
     for (const name of loaded.book.SheetNames) {
       const source = loaded.book.Sheets[name], metadata = Object.create(null);

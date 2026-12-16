@@ -16,7 +16,7 @@ export type WorkbookAppearance = {
 };
 export type WorkbookPreview = { book: XLSX.WorkBook; appearance?: WorkbookAppearance; warning: string };
 export type WorkbookReply =
-  | { kind: 'book'; book: Omit<XLSX.WorkBook, 'Sheets'> & { SSF?: Record<string, string> }; styled: boolean }
+  | { kind: 'book'; book: Pick<XLSX.WorkBook, 'SheetNames' | 'Workbook'>; styled: boolean }
   | { kind: 'sheet'; name: string; metadata: XLSX.WorkSheet; appearance?: Omit<PreviewSheet, 'cells'> }
   | { kind: 'cells'; name: string; cells: Array<[string, XLSX.CellObject]> }
   | { kind: 'styles'; name: string; cells: Array<[string, PreviewCell]> }

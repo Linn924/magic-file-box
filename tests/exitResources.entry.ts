@@ -1,4 +1,4 @@
-import {app,BrowserWindow,dialog} from 'electron';
+import {app,BrowserWindow} from 'electron';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {holdPreviewResponses,installPreviewLoadDriver} from './previewLoadDriver';
@@ -64,7 +64,7 @@ program.ready.then(async home=>{
   }else if(mode==='password'){
     const win=await program.openPath(config.password);
     await check(win,'actual encrypted PDF waits for password',"document.querySelector('.preview-body')?.dataset.loadPhase==='password'&&!!document.querySelector('.pdf-password')");
-  }else if(mode==='multi-cache'||mode==='dirty-cancel'){
+  }else if(mode==='multi-cache'){
     const groups=[[config.pdf,config.code],[config.word,config.image],[config.workbook,config.ppt]];
     const resident:BrowserWindow[]=[];
     for(const group of groups){
@@ -80,22 +80,9 @@ program.ready.then(async home=>{
     await check(resident[1],'decoded image and Blob URL remain cached',"[...document.querySelectorAll('img')].some(img=>img.complete&&img.naturalWidth>0&&img.src.startsWith('blob:'))");
     await open(config.largeText);
     if(program.previewResourceStats().sourceHandles<1)throw Error('Cache scenario has no open source handle');
-    if(mode==='dirty-cancel'){
-      const win=resident[2];await evaluate(win,"document.querySelectorAll('.tab-name')[0].click()");
-      await check(win,'workbook edit tools available',"!!document.querySelector('.excel-edit-toggle:not(:disabled)')");
-      await evaluate(win,"document.querySelector('.excel-edit-toggle').click()");
-      await check(win,'edit input available',"!!document.querySelector('.excel-cell-input')");
-      await evaluate(win,"(()=>{const input=document.querySelector('.excel-cell-input');input.value='unsaved exit resource input';input.dispatchEvent(new Event('input',{bubbles:true}));})()");
-      dialog.showMessageBoxSync=(()=>1) as typeof dialog.showMessageBoxSync;
-      const count=BrowserWindow.getAllWindows().length;app.quit();await pause(200);
-      if(BrowserWindow.getAllWindows().length!==count||win.isDestroyed())throw Error('Cancelled dirty exit destroyed windows');
-      await check(win,'cancelled exit keeps the draft and cache alive',"document.querySelector('.excel-cell-input')?.value==='unsaved exit resource input'&&document.querySelectorAll('.preview-body[data-load-phase=ready]').length===2");
-      dialog.showMessageBoxSync=(()=>0) as typeof dialog.showMessageBoxSync;
-    }else{
-      program.updateSettings({closeAction:'tray'});home.close();await pause(150);
-      if(home.isDestroyed()||home.isVisible())throw Error('Tray hide exited or failed to hide');
-      emit('check',{label:'tray hide keeps the real app and resident previews alive'});
-    }
+    program.updateSettings({closeAction:'tray'});home.close();await pause(150);
+    if(home.isDestroyed()||home.isVisible())throw Error('Tray hide exited or failed to hide');
+    emit('check',{label:'tray hide keeps the real app and resident previews alive'});
   }else if(mode==='restart-clean'){
     const stats=program.previewResourceStats();
     if(BrowserWindow.getAllWindows().length!==1||[stats.paths,stats.pdfWindows,stats.reads,stats.parsers,stats.activeParsers,stats.sourceSessions,stats.sourceHandles,stats.sourceReads].some(value=>value!==0))throw Error('Restart restored a previous file session');

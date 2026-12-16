@@ -26,9 +26,7 @@
     "bench": "tsx scripts/bench.ts",
     "bench:startup": "tsx tests/startupBench.ts",
     "bench:ui": "npm test -- --suite bench",
-    "verify:update": "tsx scripts/verify-update.ts",
-    "exclusive:key": "tsx scripts/exclusive-key.ts",
-    "test:exclusive": "tsx tests/exclusive.ts"
+    "verify:update": "tsx scripts/verify-update.ts"
   },
   "devDependencies": {
     "@aiden0z/pptx-renderer": "^1.2.4",

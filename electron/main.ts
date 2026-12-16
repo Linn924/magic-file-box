@@ -1,17 +1,13 @@
-import {setupModifiedFiles,hasModified,confirmModified,forgetModified} from './files/modifiedFiles';
 import {setupPreviewTasks,previewTaskStats} from './files/previewTasks';
 import {setupFileSources,fileSourceRouter,sourceStats} from './files/sources';
-import {setupExcelCopy} from './files/excelCopy';
 import {setupMarkdownLinks} from './files/markdownLinks';
 import {setupPrintWindow} from "./printing/window";
-import { setupPdfExport } from './files/pdfExport';
 import { setupPrinting,hasActivePrintJobs } from "./printing";
 import { setupPdfResources,pdfResourceStats } from './files/pdfResources';
 import { setupFullscreen, trackFullscreen } from "./windows/fullscreen";
 import { registerFiles, releaseWindow, setupTransfers,hasPendingTransfers } from "./files/transfers";
 import {setupUpdates} from './updates';
 import type {UpdateController} from './updates/controller';
-import {hasActiveOutputs} from './files/activeOutputs';
 import {
   app,
   BrowserWindow,
@@ -29,7 +25,6 @@ import {DISPLAY_NAME} from '@shared/branding';
 import {windowTheme} from '@shared/windowTheme';
 import {applicationProfile} from './settings/profile';
 import {createHomeOnOpen} from './windows/homeOnOpen';
-import {setupExclusive} from './exclusive';
 import { SettingsStore } from "./settings";
 import { preparePreviewFile, fileArguments, preparedFileCount,rememberPdfPassword,ownsPreparedFile,discardUnownedFiles } from "./files";
 import { createLocalSession, protectWindow, trusted,setupExternalLinks } from "./security";
@@ -212,10 +207,6 @@ function createWindow(preview: boolean, inactive = false) {
   protectWindow(win);
   if (preview) trackFullscreen(win);
   win.on("close", (event) => {
-    if(preview&&!quitting&&!forceClose.has(win.id)&&hasModified(id)){
-      if(!confirmModified(win,id)){event.preventDefault();return;}
-      forgetModified(id);
-    }
     if (!preview && !quitting && !forceClose.has(win.id)) {
       event.preventDefault();
       void requestClose(win);
@@ -354,7 +345,6 @@ export const ready = owner
           event.returnValue=windowTheme(settings.get().theme,nativeTheme.shouldUseDarkColors).name;
         }catch{event.returnValue='light';}
       });
-      setupExclusive();
       ipcMain.handle("settings:get", (event) => {
         trusted(event);
         return settings.get();
@@ -366,7 +356,6 @@ export const ready = owner
       nativeTheme.on('updated',syncWindowBackgrounds);
       Menu.setApplicationMenu(null);
       setupTransfers();
-      setupModifiedFiles();setupExcelCopy();
       setupExternalLinks();
       setupMarkdownLinks(async(target,anchor,sender,id)=>{
         let mode=settings.get().multiFileMode;
@@ -379,10 +368,9 @@ export const ready = owner
       setupFullscreen();
       local = await createLocalSession(path.resolve(__dirname, "../dist"),fileSourceRouter);
       let printBusy:()=>boolean=()=>false;
-      updates=setupUpdates(()=>settings.get().checkUpdatesOnStart,()=>opening>0||hasActiveOutputs()||hasActivePrintJobs()||printBusy()||hasPendingTransfers());
+      updates=setupUpdates(()=>settings.get().checkUpdatesOnStart,()=>opening>0||hasActivePrintJobs()||printBusy()||hasPendingTransfers());
       // 先注册轻量 IPC 服务，确保直开文件时无需等待主页即可创建预览窗口。
       setupPrinting(local);
-      setupPdfExport();
       setupPdfResources();
       printBusy=setupPrintWindow(local, async (files) => {
         const win = createWindow(true);
@@ -503,12 +491,7 @@ export const ready = owner
       return home && !home.isDestroyed() ? home : undefined;
     })
   : Promise.resolve(undefined);
-app.on("before-quit", (event) => {
-  if(hasModified()){
-    const win=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed());
-    if(win&&!confirmModified(win)){event.preventDefault();quitting=false;return;}
-    for(const window of BrowserWindow.getAllWindows())forgetModified(window.webContents.id);
-  }
+app.on("before-quit", () => {
   quitting = true;
 });
 app.on("window-all-closed", () => {

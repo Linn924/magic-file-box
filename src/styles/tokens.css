@@ -24,8 +24,6 @@
   --paper-hit-bg: rgba(234, 179, 8, 0.28);
   --paper-hit-active-bg: rgba(217, 119, 6, 0.40);
   --paper-hit-ring: #b45309;
-  --mark-yellow: rgba(234, 179, 8, 0.28);
-  --mark-blue: rgba(59, 130, 246, 0.24);
   --excel-cell-bg: #ffffff;
   --excel-grid-line: #dce2ea;
   --radius: 6px;
@@ -60,8 +58,6 @@ html[data-theme="dark"] {
   --paper-hit-bg: rgba(234, 179, 8, 0.28);
   --paper-hit-active-bg: rgba(217, 119, 6, 0.42);
   --paper-hit-ring: #c26a19;
-  --mark-yellow: rgba(234, 179, 8, 0.28);
-  --mark-blue: rgba(96, 165, 250, 0.24);
   --excel-cell-bg: #ffffff;
   --excel-grid-line: #cfd6e0;
   color-scheme: dark;

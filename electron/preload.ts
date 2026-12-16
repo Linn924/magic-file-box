@@ -25,26 +25,17 @@ const rememberOpenSettings = () => { pendingOpenSettings = true; };
 ipcRenderer.on('settings:open', rememberOpenSettings);
 
 const bridge: DesktopBridge = {
-  getExclusiveState:()=>ipcRenderer.invoke('exclusive:get'),
-  activateExclusiveKey:key=>ipcRenderer.invoke('exclusive:activate',key),
-  clearExclusiveKey:()=>ipcRenderer.invoke('exclusive:clear'),
   getUpdateState:()=>ipcRenderer.invoke('updates:get'),
   updateAction:action=>ipcRenderer.invoke('updates:action',action),
   onUpdateState:handler=>{const listener=(_event:Electron.IpcRendererEvent,value:import('@shared/updates').UpdateState)=>handler(value);ipcRenderer.on('updates:changed',listener);return ()=>ipcRenderer.removeListener('updates:changed',listener);},
   onUpdateNotice:handler=>{const listener=()=>handler();ipcRenderer.on('updates:notice',listener);return ()=>ipcRenderer.removeListener('updates:notice',listener);},
   onUpdatePrepare:handler=>{const listener=(_event:Electron.IpcRendererEvent,token:string)=>handler(token);ipcRenderer.on('updates:prepare',listener);return ()=>ipcRenderer.removeListener('updates:prepare',listener);},
   onUpdateResume:handler=>{const listener=(_event:Electron.IpcRendererEvent,token:string)=>handler(token);ipcRenderer.on('updates:resume',listener);return ()=>ipcRenderer.removeListener('updates:resume',listener);},
-  updatePrepared:(token,report)=>ipcRenderer.send('updates:prepared',token,report),
+  updatePrepared:token=>ipcRenderer.send('updates:prepared',token),
   followMarkdownLink:(id,href)=>ipcRenderer.invoke('markdown:follow',id,href),
   markdownImage:(id,href)=>ipcRenderer.invoke('markdown:image',id,href),
   markdownCopy:(id,text)=>ipcRenderer.invoke('markdown:copy',id,text),
   onPreviewIncoming:handler=>{const listener=(_event:Electron.IpcRendererEvent,file:import('@shared/contracts').PreviewFile)=>handler(file);ipcRenderer.on('preview:incoming',listener);return ()=>ipcRenderer.removeListener('preview:incoming',listener);},
-  markModified:(id,dirty)=>ipcRenderer.invoke('preview:modified',id,dirty),
-  confirmDiscard:(id,force)=>ipcRenderer.invoke('preview:confirm-discard',id,force),
-  saveExcelCopy:(id,format,data)=>ipcRenderer.invoke('excel:save-copy',id,format,data),
-  excelClipboard:(id,operation,text)=>ipcRenderer.invoke('excel:clipboard',id,operation,text),
-  excelRegionClipboard:(id,operation,payload)=>ipcRenderer.invoke('excel:region-clipboard',id,operation,payload),
-  exportPdfNotes:(id,name,data)=>ipcRenderer.invoke('pdf:export-notes',id,name,data),
   pdfResources:()=>ipcRenderer.invoke('pdf:resources'),
   releasePdfResources:()=>ipcRenderer.send('pdf:resources-release'),
   onPdfResources:handler=>{

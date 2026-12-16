@@ -10,7 +10,7 @@ const suite:Suite=async c=>{
   const windows:BrowserWindow[]=[];
   const settled="!document.querySelector('[class*=popup-tv-][class*=-active],[class*=notification-slide-][class*=-active]')";
   const alignment=`(() => {
-    const failures=[],root=document.querySelector('.code-appearance-dialog,.excel-formula-dialog')||document.querySelector('.settings-panel')||document;
+    const failures=[],root=document.querySelector('.code-appearance-dialog')||document.querySelector('.settings-panel')||document;
     for(const button of root.querySelectorAll('button')){
       const b=button.getBoundingClientRect();if(!b.width||!b.height||button.closest('[inert]'))continue;
       for(const svg of button.querySelectorAll(':scope > svg')){
@@ -71,25 +71,11 @@ const suite:Suite=async c=>{
     await c.check(home,'rapid reopen leaves exactly one interactive settings surface',"document.querySelectorAll('.settings-panel').length===1&&!document.querySelector('.modal-backdrop').inert&&getComputedStyle(document.querySelector('.settings-panel')).clipPath==='none'");
     await c.click(home,'[aria-label=关闭设置]');await c.check(home,'rapid reopen can still close normally',"!document.querySelector('.modal-backdrop')");
 
-    const excel=await c.open('styled.xlsx');windows.push(excel);await c.click(excel,'.excel-edit-toggle');
-    await c.click(excel,'.excel-formula-label');await c.check(excel,'formula dialog uses the shared opening animation',settled);
-    await c.check(excel,'formula dialog fields are editable',"!!document.querySelector('.excel-formula-dialog input')&&!document.querySelector('.excel-formula-dialog input').disabled");
-    assert.deepEqual(await c.evaluate(excel,alignment),[],'Excel buttons must center text and SVGs');
-    await c.click(excel,'.excel-formula-dialog footer button');await c.check(excel,'formula dialog closes without leaving an overlay',"!document.querySelector('.excel-insert-overlay')");
-    for(const [trigger,dialog,cancel] of [
-      ['.excel-layout-toggle','.excel-grid-dialog','.excel-dialog-actions button[type=button]'],
-      ['.excel-format-toggle','.excel-format-dialog','.excel-format-dialog footer button[type=button]'],
-      ['.excel-sheets-toggle','.excel-sheet-dialog','.excel-sheet-dialog [data-cancel]'],
-      ['.excel-sort-toggle','.excel-data-dialog','.excel-data-dialog [data-cancel]'],
-    ]){
-      await c.click(excel,trigger);await c.check(excel,'Excel editor surface opens '+trigger,`!!document.querySelector('${dialog}')&&${settled}`);
-      assert.deepEqual(await c.evaluate(excel,alignment),[],'Excel dialog and toolbar contents must stay centered: '+trigger);
-      await c.check(excel,'Excel dialog fields keep symmetric single-line padding '+trigger,`[...document.querySelectorAll('${dialog} input:not([type=checkbox]):not([type=color]),${dialog} select')].every(e=>parseFloat(getComputedStyle(e).paddingTop)===0&&parseFloat(getComputedStyle(e).paddingBottom)===0)`);
-      await c.click(excel,cancel);await c.check(excel,'Excel editor surface closes without a leftover overlay '+trigger,`!document.querySelector('${dialog}')`);
-    }
-    await c.click(excel,'.excel-insert-toggle');assert.deepEqual(await c.evaluate(excel,alignment),[],'menu icon and label rows must align vertically');await c.click(excel,'.excel-custom-insert');
-    await c.check(excel,'custom insert dialog animates and keeps its number input editable',`${settled}&&!!document.querySelector('.excel-insert-count')&&!document.querySelector('.excel-insert-count').disabled`);
-    await c.click(excel,'.excel-insert-dialog button[type=button]');await c.check(excel,'custom insert closes without changing the workbook',"!document.querySelector('.excel-insert-overlay')&&document.querySelector('.excel-dirty').textContent==='编辑副本'");
+    const excel=await c.open('styled.xlsx');windows.push(excel);await c.click(excel,'.excel-filter-toggle');
+    await c.check(excel,'temporary filter opens with the shared animation',`!!document.querySelector('.excel-filter')&&${settled}`);
+    assert.deepEqual(await c.evaluate(excel,alignment),[],'Excel filter and toolbar buttons align');
+    await c.click(excel,'.search-close');
+    await c.check(excel,'closing filter leaves no overlay',"!document.querySelector('.excel-filter')");
 
     const notice=await c.open('invalid.json');windows.push(notice);await c.check(notice,'initial preview notice settles',settled);
     await c.evaluate(notice,'window.localPreview.updateAction("check")');notice.webContents.send('updates:notice');

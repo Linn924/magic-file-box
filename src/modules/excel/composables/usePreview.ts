@@ -10,14 +10,13 @@ import {
 } from "vue";
 import * as XLSX from "xlsx";
 import type ExcelJS from "exceljs";
-import {useEditor} from './useEditor';
 import {createSafeResizeObserver} from '@/utils/safeResizeObserver';
 import { loadWorkbookPreview } from '../core/workbook/workbookClient';
 import type { WorkbookAppearance } from '../core/workbook/previewModel';
 import { usePreviewTask, previewFrame } from '@/composables/usePreviewTask';
 import { previewError } from '@shared/previewError';
-import {visibleSheetNames} from '../core/editing/sheetState';
-import type { PreviewFile } from "@shared/files";
+import {visibleSheetNames, cellText} from '../core/workbook/display';
+import type { SheetFilter } from "@shared/files";
 import type { PreviewProps, PreviewEmit } from "@/modules/types";
 export function usePreview(props: PreviewProps, emit: PreviewEmit) {
   const task = usePreviewTask();
@@ -29,19 +28,24 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
   const restored = props.file.view?.excel;
   const sheetName = ref("");
   const widths = ref<Record<string, number>>({ ...restored?.widths });
-  async function install(bytes:Uint8Array,ext:string,widthState?:Record<string,number>){const loaded=await loadWorkbookPreview(props.file.id,bytes,ext,task);task.signal.throwIfAborted();if(disposed)throw new DOMException('预览已关闭。','AbortError');for(const url of imageUrls.values())if(url.startsWith('blob:'))URL.revokeObjectURL(url);imageUrls.clear();styled=loaded.appearance;warning.value=loaded.warning;book.value=loaded.book;if(!visibleSheetNames(loaded.book).includes(sheetName.value))sheetName.value=visibleSheetNames(loaded.book)[0]||'';if(widthState)widths.value={...widthState};await nextTick();}
-  const editor=useEditor(props.file,book,sheetName,install,()=>widths.value,(name,address)=>styled?.sheets[name]?.cells[address]?.style.numFmt||book.value?.Sheets[name]?.[address]?.z||logicalStyle(name,address)?.numFmt);
+  const filters = shallowRef<SheetFilter[]>(restored?.filters ?? []);
+  const filter = computed(() => filters.value.find(item => item.sheet === sheetName.value));
+  const excluded = computed(() => new Set(filter.value?.columns.flatMap(item => item.excluded)));
+  function applyFilter(value?: SheetFilter) {
+    filters.value = filters.value.filter(item => item.sheet !== sheetName.value).concat(value ?? []);
+    if (scroll.value) scroll.value.scrollTop = 0;
+    scrollTop.value = 0;
+    void nextTick(onScroll);
+  }
   const rotatedHeights=shallowRef<Map<string,number>>(new Map());let observedRows=new Set<HTMLElement>();
   const measuredRows=shallowRef<Map<number,number>>(new Map());
   function logicalStyle(name:string,address:string){const input=book.value?.Sheets[name],p=XLSX.utils.decode_cell(address);return styled?.sheets[name]?(styled.sheets[name].cells[address]?.style??{}):input?.[address]?.s||{...input?.['!cols']?.[p.c]?.s,...input?.['!rows']?.[p.r]?.s};}
   const rowPage = ref(0);
-  const dragRows=ref<Record<number,number>>({});
   const colPage = ref(0);
   const pageRows = 200,
     pageCols = 100;
   let initialized = false;
   function resizeColumn(event: PointerEvent, c: number) {
-    if(editor.saving.value)return;
     event.preventDefault();
     event.stopPropagation();
     const element = event.currentTarget as HTMLElement,
@@ -61,13 +65,12 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);
       element.removeEventListener("pointercancel", up);
-      if(e.type==='pointercancel'){widths.value=before;return;}if(editor.editing.value){const final=colWidth(c);widths.value=before;void editor.layout({axis:'column',start:c,end:c,size:Math.max(1,Math.min(255,(final-5)/7))});}
+      if (e.type === 'pointercancel') widths.value = before;
     };
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
     element.addEventListener("pointercancel", up);
   }
-  function resizeRow(event:PointerEvent,r:number){if(!editor.editing.value||editor.saving.value)return;event.preventDefault();event.stopPropagation();const element=event.currentTarget as HTMLElement,start=event.clientY,height=rowHeight(r);element.setPointerCapture(event.pointerId);const move=(e:PointerEvent)=>{dragRows.value={[r]:Math.max(4,Math.min(409*4/3,height+(e.clientY-start)/(props.zoom/100)))};};const finish=(e:PointerEvent)=>{const size=(dragRows.value[r]??height)*.75;dragRows.value={};element.removeEventListener('pointermove',move);element.removeEventListener('pointerup',finish);element.removeEventListener('pointercancel',finish);if(e.type!=='pointercancel')void editor.layout({axis:'row',start:r,end:r,size});};element.addEventListener('pointermove',move);element.addEventListener('pointerup',finish);element.addEventListener('pointercancel',finish);}
   const sheet = computed(() => book.value?.Sheets[sheetName.value]);
   const styledSheet = computed(() => {book.value;return styled?.sheets[sheetName.value];});
   const range = computed(() =>
@@ -75,8 +78,8 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       ? XLSX.utils.decode_range(sheet.value["!ref"])
       : undefined,
   );
-  const rowCount = computed(() => Math.max(range.value?range.value.e.r+1:0,editor.extent(sheetName.value).rows,editor.editing.value?20:0));
-  const colCount = computed(() => Math.max(range.value?range.value.e.c+1:0,editor.extent(sheetName.value).cols,editor.editing.value?12:0));
+  const rowCount = computed(() => range.value ? range.value.e.r + 1 : 0);
+  const colCount = computed(() => range.value ? range.value.e.c + 1 : 0);
   const startRow = computed(() => 0);
   /** Highest row the user has reached (for progressive jump targets). */
   const loadedRowCount = ref(200);
@@ -118,10 +121,10 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       rowAtOffset(scrollTop.value + clientHeight.value) + VIEWPORT_ROW_BUFFER,
     ),
   );
-  watch([sheetName, colPage, loadedRowCount, widths], () => {
+  watch([sheetName, colPage, loadedRowCount, widths, filters], () => {
     if (!initialized) return;
     props.file.view ??= { zoom: props.zoom, scroll: [] };
-    props.file.view.excel = { sheet: sheetName.value, columns: colPage.value, rows: loadedRowCount.value, widths: { ...widths.value } };
+    props.file.view.excel = { sheet: sheetName.value, columns: colPage.value, rows: loadedRowCount.value, widths: { ...widths.value }, filters: filters.value };
   }, { deep: true, flush: 'sync' });
   const scroll = ref<HTMLElement>();
   function onScroll() {
@@ -154,7 +157,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     rowPage.value = page - 1;
   }
   /** Jump to A1-style reference. Returns false if invalid. */
-  async function locateCell(refText: string,editingNavigation=false) {
+  async function locateCell(refText: string,keepInView=false) {
     const m = String(refText || "")
       .trim()
       .toUpperCase()
@@ -166,7 +169,8 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     const row = Number(m[2]) - 1;
     if (row < 0 || col < 0 || row >= rowCount.value || col >= colCount.value)
       return false;
-    if(editingNavigation){
+    if (rowHeight(row) === 0 || colWidth(col) === 0) return false;
+    if(keepInView){
       colPage.value=Math.floor(col/pageCols);await nextTick();
       const container=scroll.value;if(!container)return false;const scale=props.zoom/100;
       const ensureMounted=()=>{const target=container.querySelector<HTMLElement>(`td[data-address="${XLSX.utils.encode_cell({r:row,c:col})}"]`);if(!target)return false;const bounds=container.getBoundingClientRect(),rect=target.getBoundingClientRect();const header=container.querySelector('thead')?.getBoundingClientRect().height??28*scale,gutter=container.querySelector('thead th')?.getBoundingClientRect().width??46*scale;
@@ -212,16 +216,15 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     if (scroll.value) scroll.value.scrollTop = 0;
   });
   const startCol = computed(() => colPage.value * pageCols);
-  const endRow = computed(() => loadedRowCount.value);
   const endCol = computed(() =>
     Math.min(colCount.value, startCol.value + pageCols),
   );
   function rowHeight(r: number) {
     const row = styledSheet.value?.rows[r + 1];
     const fallback = sheet.value?.["!rows"]?.[r];
-    return row?.hidden || fallback?.hidden
+    return excluded.value.has(r) || row?.hidden || fallback?.hidden
       ? 0
-      : dragRows.value[r]??(row?.height!==undefined||fallback?.hpt!==undefined?((row?.height??fallback?.hpt??18)*4)/3:Math.max(24,measuredRows.value.get(r)||0));
+      : (row?.height!==undefined||fallback?.hpt!==undefined?((row?.height??fallback?.hpt??18)*4)/3:Math.max(24,measuredRows.value.get(r)||0));
   }
   function colWidth(c: number) {
     const col = styledSheet.value?.columns[c + 1];
@@ -231,18 +234,6 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       : widths.value[sheetName.value + ":" + c] ||
           (col?.width!==undefined?col.width*7+5:undefined) || fallback?.wpx ||
           (col?.width || fallback?.wch || 12) * 7 + 5;
-  }
-  async function autoSize(axis:'row'|'column',start:number,end:number){
-    if(!editor.finishCell())return false;try{if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end-start>19999)throw Error('自动适应范围无效。');const canvas=document.createElement('canvas'),context=canvas.getContext('2d')!;const worksheet=sheet.value;if(!worksheet)return false;const keys=new Set([...Object.keys(worksheet).filter(k=>!k.startsWith('!')),...editor.changes.value.filter(c=>c.sheet===sheetName.value).map(c=>c.address)]),sizes:Record<number,number>={};for(let i=start;i<=end;i++)sizes[i]=axis==='row'?18:6;let count=0;
-      for(const address of keys){const p=XLSX.utils.decode_cell(address),index=axis==='row'?p.r:p.c;if(index<start||index>end)continue;if(++count>20000)throw Error('自动适应一次最多测量 20000 格。');if((worksheet['!merges']||[]).some(m=>p.r>=m.s.r&&p.r<=m.e.r&&p.c>=m.s.c&&p.c<=m.e.c&&(axis==='row'?m.e.r>m.s.r:m.e.c>m.s.c)))continue;
-        const value=editor.valueAt(sheetName.value,address),style=logicalStyle(sheetName.value,address),font=style.font||{},points=font.size||11;context.font=`${font.italic?'italic ':''}${font.bold?'bold ':''}${points*4/3}px "${String(font.name||'Calibri').replace(/["\\]/g,'')}", "Microsoft YaHei", sans-serif`;
-        const calculated=value.kind==='formula'?editor.calculator.value?.result(sheetName.value,address):undefined,content=value.kind==='blank'?'':value.kind==='formula'?String(calculated?.error||calculated?.value||''):value.kind==='number'?(()=>{try{return XLSX.SSF.format(style.numFmt||worksheet[address]?.z||'General',value.value);}catch{return String(value.value);}})():value.value;
-        const lines=String(content).split(/\r?\n/),width=Math.max(0,...lines.map(t=>context.measureText(t).width)),angle=Math.abs(Number(style.alignment?.textRotation)||0)*Math.PI/180,available=Math.max(8,colWidth(p.c)-8-(style.alignment?.indent||0)*8),lineCount=style.alignment?.wrapText?lines.reduce((n,t)=>n+Math.max(1,Math.ceil(context.measureText(t).width/available)),0):lines.length;
-        const pixels=axis==='column'?Math.abs(Math.cos(angle))*width+Math.abs(Math.sin(angle))*points*4/3+10:Math.abs(Math.sin(angle))*width+Math.abs(Math.cos(angle))*points*4/3*1.3*lineCount+8;
-        sizes[index]=Math.max(sizes[index],Math.min(axis==='row'?409:255,axis==='row'?Math.ceil(pixels*.75):Math.ceil((pixels-5)/7)));
-      }
-      return await editor.layout({axis,start,end,sizes});
-    }catch(e){editor.error.value=(e as Error).message;return false;}
   }
   const columns = computed(() =>
     Array.from(
@@ -321,15 +312,14 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
   function styleAt(r: number, c: number): CSSProperties {
     const basic = sheet.value?.[XLSX.utils.encode_cell({ r, c })];
     const s = logicalStyle(sheetName.value,XLSX.utils.encode_cell({r,c}));
-    const changed=editor.patchMap.value.get(JSON.stringify([sheetName.value,XLSX.utils.encode_cell({r,c})]));
     const result: CSSProperties = {
       ...fontStyle(s?.font),
-      textAlign:editor.alignmentMap.value.get(JSON.stringify([sheetName.value,XLSX.utils.encode_cell({r,c})]))||(
+      textAlign:
         s?.alignment?.horizontal === "centerContinuous"
           ? "center"
           : (s?.alignment?.horizontal!=="general"?s?.alignment?.horizontal as CSSProperties["textAlign"]:undefined) ||
             (basic?.s?.alignment?.horizontal!=="general"?basic?.s?.alignment?.horizontal:undefined) ||
-            (changed?.kind==='formula'||!changed&&basic?.f?typeof editor.calculator.value?.result(sheetName.value,XLSX.utils.encode_cell({r,c}),false).value==='number'?'right':'left':changed?(changed.kind==='number'?'right':'left'):(basic?.t === "n" ? "right" : "left"))),
+            (basic?.t === "n" ? "right" : "left"),
       verticalAlign:
         s?.alignment?.vertical === "middle"
           ? "middle"
@@ -382,13 +372,11 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     }
     return spans;
   });
-  function editedNumber(value:number,r:number,c:number){const format=styledSheet.value?.cells[XLSX.utils.encode_cell({r,c})]?.style.numFmt||sheet.value?.[XLSX.utils.encode_cell({r,c})]?.z||logicalStyle(sheetName.value,XLSX.utils.encode_cell({r,c}))?.numFmt;try{return format?XLSX.SSF.format(format,value):String(value);}catch{return String(value);}}
-  function displayText(address:string){const p=XLSX.utils.decode_cell(address),value=sheet.value?.[address],patch=editor.patchMap.value.get(JSON.stringify([sheetName.value,address])),formula=patch?.kind==='formula'?patch.value:!patch?value?.f:undefined;
-    if(formula){const result=editor.calculator.value?.result(sheetName.value,address,false);return result?.error==='#UNSUPPORTED!'?'='+formula:result?.error||(typeof result?.value==='number'?editedNumber(result.value,p.r,p.c):typeof result?.value==='boolean'?result.value?'TRUE':'FALSE':String(result?.value??''));}
-    return patch?(patch.kind==='blank'?'':patch.kind==='number'?editedNumber(patch.value,p.r,p.c):String(patch.value)):value?XLSX.utils.format_cell(value):'';
+  function displayText(address: string) {
+    return cellText(sheet.value?.[address]);
   }
   const rows = computed(() => {
-    editor.calculator.value?.beginBatch();return rowNumbers.value
+    return rowNumbers.value
       .filter((r) => rowHeight(r) > 0)
       .map((r) => ({
         r,
@@ -403,16 +391,14 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
               XLSX.utils.encode_cell({ r: sourceRow, c: sourceCol })
             ];
           const cellAddress=XLSX.utils.encode_cell({r:sourceRow,c:sourceCol});
-          const patch=editor.patchMap.value.get(JSON.stringify([sheetName.value,cellAddress]));
-          const rich = patch?undefined:styledSheet.value?.cells[cellAddress]?.richText;
-          const formula=patch?.kind==='formula'?patch.value:!patch?value?.f:undefined;
-          const calculated=formula?editor.calculator.value?.result(sheetName.value,cellAddress,false):undefined;
+          const rich = styledSheet.value?.cells[cellAddress]?.richText;
+          const formula = value?.f;
           const text=displayText(cellAddress);
           return [
             {
-              c,address:cellAddress,clipHeight:styledSheet.value?.rows[r+1]?.height!==undefined||sheet.value?.['!rows']?.[r]?.hpt!==undefined||dragRows.value[r]!==undefined?Math.max(0,Array.from({length:merge?.rows||1},(_,i)=>rowHeight(r+i)).reduce((n,h)=>n+h,0)-8):undefined,
-              modified:!!patch||editor.alignmentMap.value.has(JSON.stringify([sheetName.value,cellAddress])),
-              rotation:Number(logicalStyle(sheetName.value,cellAddress)?.alignment?.textRotation)||0,rotationHeight:rotatedHeights.value.get(cellAddress)??(()=>{const style=logicalStyle(sheetName.value,cellAddress),angle=Math.abs(Number(style.alignment?.textRotation)||0)*Math.PI/180,pixels=(style.font?.size||11)*4/3,width=Array.from(text as string).reduce<number>((n,c: any)=>n+(String(c).codePointAt(0)!>255?1:.55)*pixels,0);return Math.ceil(Math.sin(angle)*width+Math.cos(angle)*pixels*1.3)+4;})(),text,title:formula?'='+formula+'\n'+(calculated?.error==='#UNSUPPORTED!'?'暂不支持此公式；未使用旧缓存结果':calculated?.error==='#LIMIT!'?'计算超出范围限制':calculated?.error==='#CYCLE!'?'循环引用':text):text,
+              c,address:cellAddress,clipHeight:styledSheet.value?.rows[r+1]?.height!==undefined||sheet.value?.['!rows']?.[r]?.hpt!==undefined?Math.max(0,Array.from({length:merge?.rows||1},(_,i)=>rowHeight(r+i)).reduce((n,h)=>n+h,0)-8):undefined,
+              rotation:Number(logicalStyle(sheetName.value,cellAddress)?.alignment?.textRotation)||0,rotationHeight:rotatedHeights.value.get(cellAddress)??(()=>{const style=logicalStyle(sheetName.value,cellAddress),angle=Math.abs(Number(style.alignment?.textRotation)||0)*Math.PI/180,pixels=(style.font?.size||11)*4/3,width=Array.from(text as string).reduce<number>((n,c: any)=>n+(String(c).codePointAt(0)!>255?1:.55)*pixels,0);return Math.ceil(Math.sin(angle)*width+Math.cos(angle)*pixels*1.3)+4;})(),text,
+              title: formula && text !== '=' + formula ? '=' + formula + '\n' + text : text,
               style: styleAt(sourceRow, sourceCol),
               rowspan: merge?.rows || 1,
               colspan: merge?.cols || 1,
@@ -423,7 +409,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       }));
   });
   const rowObserver=createSafeResizeObserver(()=>{if(!scroll.value?.clientWidth)return;const rotated=new Map(rotatedHeights.value);let rotateChanged=false;for(const wrapper of Array.from(scroll.value.querySelectorAll<HTMLElement>('.excel-text-rotated'))){const inner=wrapper.firstElementChild as HTMLElement,angle=Math.abs(Number(wrapper.dataset.angle))*Math.PI/180,address=wrapper.closest<HTMLElement>('td[data-address]')?.dataset.address;if(address&&inner){const height=Math.ceil(Math.sin(angle)*inner.offsetWidth+Math.cos(angle)*inner.offsetHeight)+4;if(Math.abs((rotated.get(address)||0)-height)>1){rotated.set(address,height);rotateChanged=true;}}}if(rotateChanged)rotatedHeights.value=rotated;const next=new Map(measuredRows.value);let changed=false;for(const node of Array.from(scroll.value?.querySelectorAll<HTMLElement>('tbody tr[data-row]')||[])){if(!node.isConnected||!scroll.value?.clientWidth)continue;const r=Number(node.dataset.row),height=node.getBoundingClientRect().height/(props.zoom/100);if(height>0&&Math.abs((next.get(r)||0)-height)>.5){next.set(r,height);changed=true;}}if(changed)measuredRows.value=next;});
-  watch([book,sheetName,widths,editor.changes],()=>{rowObserver.disconnect();observedRows.clear();rotatedHeights.value=new Map();measuredRows.value=new Map();},{flush:'sync'});
+  watch([book,sheetName,widths,filter],()=>{rowObserver.disconnect();observedRows.clear();rotatedHeights.value=new Map();measuredRows.value=new Map();},{flush:'sync'});
   watch(rows,()=>void nextTick(()=>{const current=new Set(Array.from(scroll.value?.querySelectorAll<HTMLElement>('tbody tr[data-row]')||[]));for(const row of observedRows)if(!current.has(row))rowObserver.unobserve(row);for(const row of current)if(!observedRows.has(row))rowObserver.observe(row);observedRows=current;}));
   const padTop = computed(() => Math.max(0,rowOffsets.value[bodyStart.value]||0));
   const padBottom = computed(() =>
@@ -497,7 +483,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
   );
   onMounted(async () => {
     try {
-      const loaded = await loadWorkbookPreview(props.file.id, editor.baseBytes.value??props.file.bytes, editor.baseBytes.value?'xlsx':props.file.ext, task);
+      const loaded = await loadWorkbookPreview(props.file.id, props.file.bytes, props.file.ext, task);
       task.signal.throwIfAborted();
       if (disposed) return;
       task.report('rendering');
@@ -514,7 +500,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
       await nextTick();
       if (disposed) return;
       initialized = true;
-      onScroll();editor.initialize();
+      onScroll();
       emit("ready");
     } catch (e) {
       if (disposed || task.signal.aborted) return;
@@ -536,7 +522,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
   });
 
   return {
-    warning,editor,displayText,cellVisible:(address:string)=>{const p=XLSX.utils.decode_cell(address);return rowHeight(p.r)>0&&colWidth(p.c)>0;},cellStyle:(address:string)=>logicalStyle(sheetName.value,address),
+    warning,filter,applyFilter,range,displayText,cellVisible:(address:string)=>{const p=XLSX.utils.decode_cell(address);return rowHeight(p.r)>0&&colWidth(p.c)>0;},
     pane,
     scroll,
     onScroll,
@@ -559,11 +545,8 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     pageCols,
     startCol,
     endCol,
-    endRow,
     padTop,firstBodyRow,
     padBottom,
-    virtualStart,
-    resizeColumn,resizeRow,autoSize,
-    XLSX,
+    resizeColumn,
   };
 }

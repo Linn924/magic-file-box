@@ -22,19 +22,18 @@ flowchart LR
 | [electron/preload.ts](../electron/preload.ts) | 通过 contextBridge 暴露 localPreview，将受控操作与事件映射到 IPC |
 | [src/main.ts](../src/main.ts) | 加载全局基础样式并按窗口查询参数直接挂载对应界面，界面加载失败时显示错误 |
 | [src/App.vue](../src/App.vue) | 组装首页、标签栏、文件预览、设置、错误提示和更新通知 |
-| [useExclusive](../src/composables/useExclusive.ts) | 读取启动时专属状态，按已识别的方案加载对应组件 |
 | [shared/bridge.ts](../shared/bridge.ts) | DesktopBridge 的跨进程接口类型 |
 
 窗口共用 `preview://local/index.html`：无参数为首页，`?preview=1` 为文件预览，`?print-panel=1` 为打印设置，`?print=1` 为隐藏打印渲染。主进程负责创建窗口；src/main.ts 负责选择渲染界面。
 
-预览窗口不能直接访问 Node 文件系统。主进程保留来源路径与所有权，渲染端通过文件 ID 和桥接请求操作。打印、导出和更新各自经过对应的主进程服务。
+预览窗口不能直接访问 Node 文件系统。主进程保留来源路径与所有权，渲染端通过文件 ID 和桥接请求操作。打印和更新各自经过对应的主进程服务。
 
 ## 目录职责
 
 ```text
 magic-file-box/
 ├─ electron/                 主进程与 preload
-│  ├─ files/                 文件读取、所有权、移交、另存与资源协调
+│  ├─ files/                 文件读取、所有权、移交与资源协调
 │  ├─ windows/               全屏等窗口能力
 │  ├─ settings/              应用设置存储
 │  ├─ security/              本地协议、session 与调用来源检查
@@ -44,7 +43,7 @@ magic-file-box/
 ├─ src/
 │  ├─ components/            app、ui、preview、settings、updates、printing
 │  ├─ composables/           Vue 状态、订阅与交互生命周期
-│  ├─ services/              文件缓存、待提交编辑等有状态服务
+│  ├─ services/              文件缓存、预览驻留等有状态服务
 │  ├─ utils/                 纯计算、格式化及 DOM 工具
 │  ├─ types/                 渲染端全局声明与接口
 │  ├─ styles/                主题、基础、应用和组件样式
@@ -70,10 +69,10 @@ electron/main.ts 仍持有应用和窗口的总调度，并非所有窗口逻辑
 | [components/printing](../src/components/printing) | 通用打印面板、参数、队列状态、错误提示和打印宿主 |
 | [useApplication](../src/composables/useApplication.ts) | 当前文件会话、活动标签、键盘、拖放、打开/关闭和窗口移交订阅 |
 | [useAppSettings](../src/composables/useAppSettings.ts) | 设置加载/保存、系统主题监听与跨窗口设置同步 |
-| [services](../src/services) | 文件字节 LRU 缓存；编辑完成前的等待协调 |
+| [services](../src/services) | 文件字节 LRU 缓存；预览驻留与释放 |
 | [types](../src/types) | desktop.d.ts 声明 Window.localPreview，printing.ts 定义渲染器生命周期 |
 
-共用契约按 [files.ts](../shared/files.ts)、[settings.ts](../shared/settings.ts)、[formats.ts](../shared/formats.ts)、[bridge.ts](../shared/bridge.ts) 拆分。[contracts.ts](../shared/contracts.ts) 保留公开聚合入口；打印、更新、Excel 草稿和代码外观有各自的契约文件。shared 不包含 Vue 组件，也不承担格式解析。
+共用契约按 [files.ts](../shared/files.ts)、[settings.ts](../shared/settings.ts)、[formats.ts](../shared/formats.ts)、[bridge.ts](../shared/bridge.ts) 拆分。[contracts.ts](../shared/contracts.ts) 保留公开聚合入口；打印、更新和代码外观有各自的契约文件。shared 不包含 Vue 组件，也不承担格式解析。
 
 ## 依赖关系与路径解析
 
@@ -108,24 +107,24 @@ electron/main.ts 仍持有应用和窗口的总调度，并非所有窗口逻辑
 
 | 模块 | 内部划分与关键实现 |
 | --- | --- |
-| [Excel](../src/modules/excel) | core/editing 管理输入、选区、格式/查找/排序模型；core/formula 管理公式与引用；core/workbook 管理载荷、读写和布局。useEditor 协调草稿、事务、撤销和另存 |
-| [PDF](../src/modules/pdf) | core 管理文档、尺寸、画布、队列和搜索索引；composables 组织预览/查询/批注；workers 执行模式搜索；printing 承担专用打印渲染与纸张示意 |
+| [Excel](../src/modules/excel) | core/workbook 管理工作簿读取、样式与显示值。usePreview 管理网格、列宽和临时可见行，useFind 管理查询 |
+| [PDF](../src/modules/pdf) | core 管理文档、尺寸、画布、队列和搜索索引；composables 组织预览与查询；workers 执行模式搜索；printing 承担专用打印渲染与纸张示意 |
 | [文本](../src/modules/text) | core 管理语法、安全标记、Markdown、公式和图表，usePreview 处理编码与预览；workers 执行语法分析；components 提供 Markdown 阅读和代码外观设置 |
 | [Word](../src/modules/word) | usePreview 组织解析、分页、表格列宽与生命周期；core/outline 标记 DOCX 标题，useDocxNavigation 管理搜索与目录；printing 提供 DOCX 打印 |
 | [PPT](../src/modules/ppt) | core/renderer 与 snapshot 组织幻灯片渲染及快照；index.vue 管理视口与分页 |
 | [图片](../src/modules/image) | usePreview 管理解码、旋转、适配和视口；printing 提供图片输出 |
 
-### PDF：阅读、搜索与会话批注
+### PDF：阅读、搜索与导航
 
-- **主要功能与职责。** PDF 入口组织连续阅读、自动单双页、目录、缩略图、旋转、演示和批注。core 持有文档缓存、页面索引、画布池与渲染队列，composables 分别管理视口、搜索和批注。页码定位与批注共用物理页坐标，显示布局由视口独立计算。
-- **状态流转。** 文件载荷进入阅读文档租约，遇到加密文件先等待密码，解锁后建立页面索引并按可见行调度渲染。查询另开搜索会话，分批发布命中，取消或换词后按代次丢弃旧结果；异常保留已经取得的命中。阅读位置和批注随文件会话保留，标签关闭时释放文档租约及缓存。
-- **实现边界。** 批注在会话内维护，用户可主动导出带批注的 PNG。阅读、搜索与打印使用各自的解析或渲染资源，按需读取和画布预算见下文。
+- **主要功能与职责。** PDF 入口组织连续阅读、自动单双页、目录、缩略图、旋转和演示。core 持有文档缓存、页面索引、画布池与渲染队列，composables 分别管理视口和搜索。页码定位采用物理页坐标，显示布局由视口独立计算。
+- **状态流转。** 文件载荷进入阅读文档租约，遇到加密文件先等待密码，解锁后建立页面索引并按可见行调度渲染。查询另开搜索会话，分批发布命中，取消或换词后按代次丢弃旧结果；异常保留已经取得的命中。阅读位置随文件会话保留，标签关闭时释放文档租约及缓存。
+- **实现边界。** 文字层支持选择与复制，搜索命中单独高亮。页面链接通过 PDF.js 读取。阅读、搜索与打印使用各自的解析或渲染资源，按需读取和画布预算见下文。
 
-### Excel：工作簿预览、编辑与副本
+### Excel：只读工作簿预览
 
-- **主要功能与职责。** 普通入口负责工作表、虚拟网格和公式栏，useGridInteraction 处理选区与剪贴板，useFind 管理查找替换。useEditor 统一处理单元格、格式、行列和工作表结构、排序筛选、撤销重做及另存。core/formula 处理受支持的公式计算与引用，core/workbook 处理工作簿布局和序列化。
-- **状态流转。** 解析后的原始载荷作为基线，选区、修订和撤销记录写入文件会话的 excelDraft。区域或结构操作先验证完整结果，再提交并记录撤销项。草稿变化同步主进程的未保存标记；另存成功后按输出范围推进保存检查点，取消或失败保留草稿。标签卸载或窗口移交后从会话恢复。
-- **实现边界。** XLSX 在 ZIP/XML 层修补，尽量保留未编辑的对象；XLS 使用旧格式读写和兼容性检查。CSV/TSV 副本只包含指定工作表或可见行，可见行导出保留完整草稿的未保存状态。大型 XLSX 入口按工作表、行段和列组读取主要数据，编辑与完整布局属于普通工作簿路径。
+- **读取与显示。** 普通工作簿通过 Worker 解析。SheetJS 提供基础单元格，ExcelJS 补充 XLSX 外观，xlsStyles 读取旧 XLS 样式。display.ts 优先使用文件中的格式化文本和公式缓存，缺少缓存时显示公式原文。查找可选择显示内容或表达式与原始值。
+- **临时筛选。** FilterPanel 按列对显示文本分组，最多处理 20000 格、每列 2000 个不同显示值。PreviewFile.view.excel 按工作表保存范围与各列排除的行号。usePreview 在虚拟行高计算中合并排除集合，原有隐藏属性保持不变。清除筛选只移除当前工作表的条件。
+- **选区与复制。** 普通点击确定起点，Shift 点击扩展选区。复制事件只向剪贴板提供可见单元格的纯文本，限制为 20000 格和 100 万字符。浏览器原生文字选择仍可复制。大表使用按需读取入口。
 
 ### Word：文档排版、目录与搜索
 
@@ -152,7 +151,7 @@ electron/main.ts 仍持有应用和窗口的总调度，并非所有窗口逻辑
 - **实现边界。** 大图先探测尺寸，再通过受控来源解码并缩小画布，取样对应预览像素。解码与画布预算见文件范围一节。
 
 
-Excel 的剪切引用检查先将两个端点归成几何边界，只有完整包含的引用才能随剪切移动；实际输出仍从原始端点坐标平移，以保留反向顺序与 `$` 标记。结构编辑按归一化的编辑轴调整范围后恢复原顺序，并对两个端点共同检查行列上限。useSourceRecords 切换工作表时同时重置起始行与列组，避免较窄新表继承无效列偏移；已完成读取的位置仍保留在文件会话中供卸载与移交恢复。
+useSourceRecords 切换工作表时同时重置起始行与列组，避免较窄新表继承无效列偏移；已完成读取的位置仍保留在文件会话中供卸载与移交恢复。
 
 文本源码搜索由 [sourceSearch.ts](../src/modules/text/core/sourceSearch.ts) 按匹配行保存累计计数，选中结果时才展开该行的字符范围。JSON 按格式化后的显示文本搜索；[highlight.ts](../src/modules/text/core/highlight.ts) 在原字符范围上合并语法标记、普通命中和当前命中，不改写源码。[index.vue](../src/modules/text/index.vue) 在跳转远处结果前挂载对应虚拟窗口，再按命中文字的实际位置定位，支持长换行行；新查询、关闭与卸载使旧导航失效。Markdown 排版查询继续使用渲染正文的搜索流程。
 
@@ -196,7 +195,7 @@ Markdown 围栏折叠同时记录标记字符和长度，仅由同字符、长�
 1. [electron/files/index.ts](../electron/files/index.ts) 准备元数据、文件 ID 与来源路径，主进程维护窗口和任务引用。
 2. useApplication 接收文件列表，选择活动标签；[PreviewTab](../src/components/preview/PreviewTab.vue) 在实际需要预览时请求字节，同一来源读取合并。
 3. PreviewTab 通过注册表创建格式组件，组件报告 ready/error；原文件路径不作为应用历史持久化。内容区域由 preview-body 单独承载，加载提示以转圈图标与“正在加载资源…”居中覆盖，超过 3 秒显示耗时，达到 10 秒才显示重新加载入口；重新加载中止旧尝试并从零计时。加载及密码等待均不提供取消按钮，用户可直接关闭标签；内部阶段仅供任务管理，密码等待仍提示用户输入。位置随工具栏换行和沉浸模式自适应，不参与文档排版。首屏完成后移除提示，减少动态效果偏好下停止转圈动画。RecordPreview 切换分段、定位或查找后续记录时显示“正在加载资源…”，保留当前内容并显示耗时。关闭提示会取消当前读取并隔离迟到结果，保留当前分段和对应图片来源。后续读取失败只显示错误，用户可再次发起原操作。结束或卸载时释放计时器。
-4. 切换标签保留已经开始的读取、解析和预览；未访问标签仍延迟加载。已完成后台预览由 previewResidency 按内存压力和最近使用顺序释放，不再固定两秒卸载；当前标签、首次加载及持有异步工作租约的分段/图片请求不淘汰。在途编辑事务完成后再次检查活动状态，重新激活则保留。淘汰同时释放预览 DOM、该文件字节和模块缓存，当前视图与 Excel 草稿仍保存在 PreviewFile.view。
+4. 切换标签保留已经开始的读取、解析和预览；未访问标签仍延迟加载。已完成后台预览由 previewResidency 按内存压力和最近使用顺序释放，不再固定两秒卸载；当前标签、首次加载及持有异步工作租约的分段/图片请求不淘汰。淘汰同时释放预览 DOM、该文件字节和模块缓存，当前视图仍保存在 PreviewFile.view。
 5. 标签关闭触发模块 closeFile、字节缓存和主进程引用释放；最后使用者退出后清理路径、密码与未完成读取。
 
 [usePreviewLoad](../src/composables/usePreviewLoad.ts) 统一读取、排队、解析、渲染、等待密码、就绪与失败状态。每次加载使用独立 token 和 AbortController；模块通过 [usePreviewTask](../src/composables/usePreviewTask.ts) 捕获当前任务，报告阶段且不能更新后续重试。缓存命中也等待模块 ready，不再把已有字节等同于已完成解析。ready 后等待两帧再结束加载；切换时保留任务和计时，重载、关闭及移交确认后的来源卸载中止旧任务。后台完成后在重新激活时恢复滚动位置；淘汰期间的缓存释放结束后才允许同文件重新加载，避免旧清理删除新缓存。分段/图片请求用 PreviewTask.hold 租约保护自身，旧任务归还租约不能影响新任务。加载阶段与计时不写入视图或偏好。
@@ -205,27 +204,23 @@ Markdown 围栏折叠同时记录标记字符和长度，仅由同字符、长�
 
 [previewTasks](../electron/files/previewTasks.ts) 校验窗口的来源文件引用与任务 token，提供读取取消和应用级表格解析队列（一个活动任务，最多 256 个登记任务）。读取继续复用 files/index.ts 的同文件在途任务，每个消费者独立取消；最后消费者退出才中止实际读取，取消后的重试不会复用旧读取。已声明的标签移交目标在确认前可使用受控来源引用；移交失败仍保留来源。窗口关闭、主框架重新导航/重载或渲染进程退出会清理读取与队列登记。
 
-Excel 模块的 [workbookClient](../src/modules/excel/core/workbook/workbookClient.ts) 先申请解析名额，再启动独立 [workbook.worker](../src/modules/excel/workers/workbook.worker.ts)，调用原有数据/样式解析。Worker 只接收缓存字节的独立副本，避免转移缓存或编辑源缓冲区。结果包含基础工作簿和 [previewModel](../src/modules/excel/core/workbook/previewModel.ts) 的可克隆显示数据（样式、富文本、行列尺寸、图片与锚点），界面不重建 ExcelJS 工作簿。完成、失败或取消后终止 Worker 并释放名额，编辑后的工作簿重新安装沿用同一入口；其他编辑计算与输出尚未整体后台化。旧 XLS 与 TSV 同样沿用已有解析逻辑走该通道。
+Excel 模块的 [workbookClient](../src/modules/excel/core/workbook/workbookClient.ts) 先申请解析名额，再启动独立 [workbook.worker](../src/modules/excel/workers/workbook.worker.ts)，调用原有数据/样式解析。Worker 只接收缓存字节的独立副本，避免转移缓存的源缓冲区。结果包含基础工作簿和 [previewModel](../src/modules/excel/core/workbook/previewModel.ts) 的可克隆显示数据（样式、富文本、行列尺寸、图片与锚点），界面不重建 ExcelJS 工作簿。完成、失败或取消后终止 Worker 并释放名额。旧 XLS 与 TSV 同样沿用已有解析逻辑走该通道。
 
-单元格与样式结果按每批最多 2048 项传递，界面接收后让出事件循环并确认，Worker 收到确认才发送下一批，避免一次性克隆完整工作簿阻塞界面或堆积消息。解析器内部 ZIP/共享字符串表不传回界面；显示所需值已在单元格中，导出仍从受保护的源字节重建。图片字节转移独立显示缓冲区，取消时丢弃未完成的结果并清理确认计时器。
+单元格与样式结果按每批最多 2048 项传递，界面接收后让出事件循环并确认，Worker 收到确认才发送下一批，避免一次性克隆完整工作簿阻塞界面或堆积消息。解析器内部 ZIP/共享字符串表不传回界面；显示所需值已在单元格中。图片字节转移独立显示缓冲区，取消时丢弃未完成的结果并清理确认计时器。
 
 PDF 待加载文档增加独立取消订阅，最后一个使用者关闭时销毁在途文档任务，其他使用者不受影响。密码等待使用侧边小提示，避免中央卡片挡住输入；关闭标签可结束等待。Word/PPT 等现有解析器在异步边界检查取消、卸载后释放宿主；其不支持中断的同步内部调用仍不能被强制打断，不代表所有格式已经后台化。
 
-视图状态包括倍率、适配、滚动、编码、临时列宽、工作表、PDF 阅读位置和批注。Excel 草稿及撤销快照同样保存在内存中，组件卸载不等同于丢弃草稿。
+视图状态包括倍率、适配、滚动、编码、临时列宽、工作表、临时筛选、PDF 阅读位置。状态随标签移交，只保留在内存中。
 
 ### 跨窗口移交
 
-[transfers.ts](../electron/files/transfers.ts) 使用导出、插入/接受、移除来源的限时事务。导出前等待 [pendingEdits](../src/services/pendingEdits.ts) 中的操作完成；目标确认前保留来源引用。失败、取消或目标关闭不会提前删除源标签。
+[transfers.ts](../electron/files/transfers.ts) 使用导出、插入/接受、移除来源的限时事务。发送当前阅读状态，目标确认前保留来源引用。失败、取消或目标关闭不会提前删除源标签。
 
 后台标签导出采用已保存滚动状态，避免 display:none 的零尺寸/零滚动覆盖阅读位置。跨渲染进程不搬迁 Worker、DOM 或已打开的来源 token：目标创建自己的任务，确认移交后来源卸载并中止旧任务，继续沿用应用级解析并发限制和窗口所有权校验。该过程会重新解析在途文件，与同窗口切换保留原任务不同。
 
-### 主动另存与导出
-
-Excel 副本通过 [excelCopy.ts](../electron/files/excelCopy.ts)，批注 PNG 通过 [pdfExport.ts](../electron/files/pdfExport.ts) 校验并写入；来源路径和别名受到保护。[activeOutputs.ts](../electron/files/activeOutputs.ts) 跟踪在途输出，[modifiedFiles.ts](../electron/files/modifiedFiles.ts) 协调未保存状态。应用关闭和更新重启使用这些状态防止中断编辑或输出。
-
 ### 资源管理
 
-资源预算分布在文件字节缓存、PDF 文档/画布/文字缓存、语法 Worker 和 Excel 草稿中。它们不是整个应用进程内存的硬上限，活动任务和解码后的资源可能存在额外占用。
+资源预算分布在文件字节缓存、PDF 文档/画布/文字缓存、语法 Worker 和预览组件中。它们不是整个应用进程内存的硬上限，活动任务和解码后的资源可能存在额外占用。
 
 ### 文件范围与记录预览
 
@@ -235,7 +230,7 @@ Excel 副本通过 [excelCopy.ts](../electron/files/excelCopy.ts)，批注 PNG �
 
 格式算法保留在所属模块：文本 `core/fileRecords.ts` 解码 UTF-8/UTF-16/GB18030，识别 CSV 引号与跨行记录，超长文本按约 32 KiB 分段，维护最多 32768 个稀疏定位点；Excel `core/workbook/fileSource.ts` 逐工作表读取 XML，只保留当前列组和所需共享字符串；Word `core/fileSource.ts` 提取正文段落与继承标题级别；PPT `core/fileSource.ts` 按演示文稿关系顺序选择幻灯片。跨格式 XML 与关系工具在 shared，段落抽取在 src/utils，公共 UI 位于 RecordPreview/useSourceRecords；App 不包含格式解析分支。
 
-[sourceArchive.ts](../electron/files/sourceArchive.ts) 通过 yauzl 的随机访问接口读取 ZIP 目录与选中条目，避免整个压缩包或无关附件进入内存。完成读取的条目校验实际长度与 CRC；未完整扫描的条目不宣称已完成完整性校验。每次记录请求累计解压 256 MiB，PPTX 单条目 32 MiB；目录最多 20000 项（PPTX 4000），名称 4 MiB；元数据 4 MiB、内嵌图片 16 MiB。XML 拒绝 DTD，深度最多 256、单文字/标签最多 1 MiB；单元格/共享字符串、单行与缓存也有实际拒绝和释放预算。按需模式省略的样式、布局、编辑与输出能力在模块界面说明。
+[sourceArchive.ts](../electron/files/sourceArchive.ts) 通过 yauzl 的随机访问接口读取 ZIP 目录与选中条目，避免整个压缩包或无关附件进入内存。完成读取的条目校验实际长度与 CRC；未完整扫描的条目不宣称已完成完整性校验。每次记录请求累计解压 256 MiB，PPTX 单条目 32 MiB；目录最多 20000 项（PPTX 4000），名称 4 MiB；元数据 4 MiB、内嵌图片 16 MiB。XML 拒绝 DTD，深度最多 256、单文字/标签最多 1 MiB；单元格/共享字符串、单行与缓存也有实际拒绝和释放预算。按需模式省略的样式、布局与输出能力在模块界面说明。
 
 PDF 搜索由 core/searchSession.ts 创建独立 Worker、PDFDocumentLoadingTask 与范围来源，不复用 docCache 的阅读文档或错误回调。每 16 页或累计读取达到 32 MiB 时销毁当前批次，下一页在新会话继续；原有单对象 16 MiB 和每会话 128 MiB/动态份额限制保留。每个渲染窗口最多一个搜索解析器，替换查询先等待旧会话释放。正常销毁等待 PDF.js 结束，异常范围请求导致其终止确认无法返回时，最多等待 1500 ms 后销毁 PDFWorker 包装并 terminate 明确持有的原生 Worker，关闭只读来源；加载和提取也响应取消信号。密码只读取当前文件内存中的解锁状态，不落盘。
 
@@ -245,7 +240,7 @@ PDF 的 [fileRange.ts](../src/modules/pdf/core/fileRange.ts) 适配 PDFDataRange
 
 图片头探测在 image/core/dimensions.ts；大图经受控 `preview://local/__source/` URL 读取，协议请求还核验发起窗口与来源引用。源内容不映射任意磁盘路径、不缓存落盘；Office 图片必须先出现在当前记录页的资源列表中。SourceAsset 靠近视口时解码，离开视口释放画布；大图缩小到 600 万、内嵌图到 100 万像素，窗口总画布 2400 万，解码前拒绝超过 6400 万像素或无法识别尺寸的图片。解码与表格解析共用主进程重任务名额。浏览器原始解码面仍可能高于缩小画布占用，尚非分块图像解码器。
 
-代表性实现入口包括 [fileContentCache](../src/services/fileContentCache.ts)、[PDF canvasPool](../src/modules/pdf/core/canvasPool.ts)、[PDF workQueue](../src/modules/pdf/core/workQueue.ts)、[pdfResources](../electron/files/pdfResources.ts)、[syntaxClient](../src/modules/text/core/syntaxClient.ts) 与 [useEditor](../src/modules/excel/composables/useEditor.ts)。
+代表性实现入口包括 [fileContentCache](../src/services/fileContentCache.ts)、[PDF canvasPool](../src/modules/pdf/core/canvasPool.ts)、[PDF workQueue](../src/modules/pdf/core/workQueue.ts)、[pdfResources](../electron/files/pdfResources.ts)、[syntaxClient](../src/modules/text/core/syntaxClient.ts) 与 [previewResidency](../src/services/previewResidency.ts)。
 
 ## 通用打印链路
 
@@ -273,39 +268,33 @@ PDF 的 [fileRange.ts](../src/modules/pdf/core/fileRange.ts) 适配 PDFDataRange
 
 打印列表跟随当前预览窗口，在未被阻止的 close 事件中立即清除引用，closed 再作身份核对；不能将“尚未销毁但正在关闭”的窗口继续用作文件预览目标。关闭取消时保留原目标。并排布局等待全屏/最大化结束后也核对两侧窗口身份，避免迟到操作恢复旧窗口引用。
 
-## 专属服务
-
-[electron/exclusive](../electron/exclusive) 在主进程验证 MFB1 格式的 Ed25519 签名 KEY，仅接受已登记的产品、方案和功能字段。输入长度上限为 4096 字符，不执行输入中的代码或地址。激活信息由 Windows safeStorage 加密保存于应用设置目录，并在首次查询、激活或清除时惰性读取并单次验签；当前进程的服务状态固定，更改或清除 KEY 在重启后生效。首页在可交互后异步查询专属状态，预览窗口不额外查询欢迎动效。
-
-客户端只包含 shared/exclusiveKey.ts 中的公钥。npm run exclusive:key -- init 为签发工具初始化本机 Windows 保护的私钥，默认存放于当前账户 AppData 的 MagicFileBoxIssuer 目录，不在仓库内；issue --subject user-id --out file.txt 签发 KEY。私钥不进入 Git 或安装包，Windows 保护的私钥文件依赖当前账户和机器，迁移或重装前需要保留可恢复的签发环境。当前方案离线、不绑定设备，KEY 可以转发，没有在线撤销机制；它用于确认签发来源，不能保证客户端无法被修改。
-
 ## 设置、更新与安全
 
 托盘右键“设置”恢复并聚焦主页（必要时创建），发送 settings:open 单向事件。preload 的 onOpenSettings 提供订阅与解绑，useApplication 在初始化偏好前登记监听，卸载时释放；沿用原设置组件和保存流程，不恢复其他隐藏/最小化的预览窗口。
 
-[settings/index.ts](../electron/settings/index.ts) 持久化白名单设置，[shared/settings.ts](../shared/settings.ts) 提供默认值和归一化。主进程广播设置变化，渲染端订阅应用；文件路径、密码、查询和编辑草稿不在设置中。
+[settings/index.ts](../electron/settings/index.ts) 持久化白名单设置，[shared/settings.ts](../shared/settings.ts) 提供默认值和归一化。主进程广播设置变化，渲染端订阅应用；文件路径、密码、查询和临时筛选不在设置中。
 
-[SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 将外观、窗口与文件、打印、软件更新、专属服务连续排列在右侧内容滚动区，左侧导航只定位对应组首。弹窗外层不滚动，标题和底部说明固定；末组保留足够高度以支持组首定位。滚动与 ResizeObserver 同步当前分组，卸载时断开观察；导航位置仅保留在当前弹窗会话中，重新打开从外观组开始。代码外观编辑器仍通过文本模块入口懒加载，打开时禁用父弹窗，关闭后恢复入口焦点。
+[SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 将外观、窗口与文件、打印和软件更新连续排列在右侧内容滚动区，左侧导航只定位对应组首。弹窗外层不滚动，标题和底部说明固定；末组保留足够高度以支持组首定位。滚动与 ResizeObserver 同步当前分组，卸载时断开观察；导航位置仅保留在当前弹窗会话中，重新打开从外观组开始。代码外观编辑器仍通过文本模块入口懒加载，打开时禁用父弹窗，关闭后恢复入口焦点。
 
 [windows/homeOnOpen.ts](../electron/windows/homeOnOpen.ts) 管理打开文件后的主页行为：openHomeAction 为 ask（默认）、tray 或 keep，与 closeAction 独立。主进程在预览窗口加载完成、预览添加文件或 Markdown 本地链接交付后调用；整批一次决策，并发调用共用在途询问。直接带文件参数启动时，主进程先注册轻量 IPC 服务并立即通过 `servicesReady` 与 `enqueue(args)` 创建并加载预览窗口（不等待主页 `loadURL`）：在 `tray` 模式下若存在可打开文件则仅创建托盘图标而延迟创建主页，直至用户通过托盘“显示窗口”/“设置”或空参数第二实例唤醒；若全部启动文件打开失败或取消多文件选择，则回退创建可见主页；在 `keep`/`ask` 模式下在预览创建后以后台非抢占焦点方式补建主页。`second-instance` 与 `open-file` 携带文件时仅等待 `servicesReady` 并串行排入 `openQueue`，不阻塞于主页加载。只对仍可见的主页隐藏或询问（`ask` 首次直开按需补建主页后询问），未勾选记忆不持久化，退出中或询问期间设置已变更时放弃旧决策。取消选文件、取消多文件模式和整批初始读取检查失败不触发；模块后续解析报错仍由预览显示，不作为隐藏决策的依据。
 
-[updates](../electron/updates) 包含更新状态机、electron-updater 驱动和重启协调。更新使用独立网络 session；下载与校验后，RestartCoordinator 检查窗口、未保存修改、在途输出和打印等状态。取消或失败解除界面冻结，普通退出不自动安装。electron-updater 与 builder-util-runtime 只在首次检查或下载更新时读取，启动阶段仅保留轻量驱动包装；检查、下载、取消和安装仍转发到同一驱动实例。当前源码采用匿名 GitHub Release 源，没有私有仓库认证通道；更新可访问性取决于发布源，版本比较不执行降级。
+[updates](../electron/updates) 包含更新状态机、electron-updater 驱动和重启协调。更新使用独立网络 session；下载与校验后，RestartCoordinator 等待各窗口确认冻结，核对窗口列表，检查文件打开、窗口移交及打印状态。取消或失败解除界面冻结，普通退出不自动安装。electron-updater 与 builder-util-runtime 只在首次检查或下载更新时读取，启动阶段仅保留轻量驱动包装；检查、下载、取消和安装仍转发到同一驱动实例。当前源码采用匿名 GitHub Release 源，没有私有仓库认证通道；更新可访问性取决于发布源，版本比较不执行降级。
 
 UpdateCenter 通过 [releaseNotes.ts](../src/components/updates/releaseNotes.ts) 将更新源的 HTML 说明转换成纯文本：DOMPurify 仅保留分行所需的结构标签、移除全部属性及主动内容，再按段落和列表生成换行与条目标记。设置和更新通知复用同一转换，最终仍通过 Vue 文本插值显示，不插入远程 HTML 或加载其中的资源；普通文本和多版本说明同样适用。
 
 构建与更新使用 Linn924/magic-file-box 的 GitHub 发布源，产物校验检查发布源配置。仍内置旧更新地址的安装可从当前发布页手动下载安装包以切换更新源。
 
-[security/index.ts](../electron/security/index.ts) 提供非持久预览 session、本地协议映射与 IPC 来源检查。窗口启用 sandbox/contextIsolation，拒绝任意导航、webview 和新窗口。文档内容访问网络受限，明确点击的受控外链由系统浏览器打开。Markdown 链接、图片、导出、另存和打印仍各自复查来源与参数。
+[security/index.ts](../electron/security/index.ts) 提供非持久预览 session、本地协议映射与 IPC 来源检查。窗口启用 sandbox/contextIsolation，拒绝任意导航、webview 和新窗口。文档内容访问网络受限，明确点击的受控外链由系统浏览器打开。Markdown 链接、图片和打印仍各自复查来源与参数。
 
 ## 样式与交互组织
 
 [styles/core.css](../src/styles/core.css) 是窗口首屏样式入口（reset → tokens → base → states/toolbar/popups），[styles/preview.css](../src/styles/preview.css) 随 [PreviewWorkspace.vue](../src/components/preview/PreviewWorkspace.vue) 仅在 `?preview=1` 窗口加载，首页与设置样式分别随 [HomeView.vue](../src/components/app/HomeView.vue)、[SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 按需引入，打印面板样式位于 [print-panel.css](../src/components/printing/print-panel.css)。格式样式由各模块异步组件（`index.vue` 与大文件组件）按需引入，不再在模块注册入口静态捆绑；[src/main.ts](../src/main.ts) 直接按窗口模式动态挂载对应界面（`?preview=1` 并行预加载 PreviewWorkspace），[UpdateNoticeHost.vue](../src/components/updates/UpdateNoticeHost.vue) 保留轻量更新状态与通知监听，收到通知后再懒加载完整更新组件。tokens 定义明暗主题变量，app 管理首页、标签及沉浸布局，components 管理公共操作栏、预览、状态与设置。
 
-文件迁移保留了原级联顺序。Word/PPT 内容隔离于应用主题；表格已有样式和图片本身颜色不由全局暗色主题改写；`Settings.softDarkPaper`（默认开启）在黑夜模式下对预览区的 PDF/Word/PPT 纸面与 Excel 未着色单元格做轻度降亮柔化（打印/导出与已着色单元格保持原色）。全站按钮、标签、目录与列表项统一复用 `--hover-bg` / `--active-bg` / `--row-hover` 与柔和的 `--hit-bg` / `--paper-hit-bg` 搜索高亮语义变量。字体、CSS 和尺寸改变可能影响虚拟行高与阅读锚点，相关处理仍属于各模块。
+文件迁移保留了原级联顺序。Word/PPT 内容隔离于应用主题；表格已有样式和图片本身颜色不由全局暗色主题改写；`Settings.softDarkPaper`（默认开启）在黑夜模式下对预览区的 PDF/Word/PPT 纸面与 Excel 未着色单元格做轻度降亮柔化（打印与已着色单元格保持原色）。全站按钮、标签、目录与列表项统一复用 `--hover-bg` / `--active-bg` / `--row-hover` 与柔和的 `--hit-bg` / `--paper-hit-bg` 搜索高亮语义变量。字体、CSS 和尺寸改变可能影响虚拟行高与阅读锚点，相关处理仍属于各模块。
 
 base.css 为普通按钮提供居中的 Flex 内容区和一致行高；固定高度的操作按钮不再叠加挤压文字的上下内边距。导航及菜单显式保持左对齐，长工作表和打印文件按钮在内部文字容器省略。关闭和标签添加按钮复用 ToolbarIcon，避免字符图标的字体基线差异。tokens.css 定义明暗输入底色、边框与下拉箭头；原生 input/select/textarea 按自身可用、readonly 和 :disabled 状态计算 --field-bg/--field-border/--field-text，模块只引用状态变量，禁用 fieldset 的后代也采用相同状态。单行字段上下内边距对称，下拉箭头位于垂直中心；多行内容保持原编辑行高。
 
-[PopupTransition](../src/components/ui/PopupTransition.vue) 包装实际 v-if 节点，设置、代码外观、公共 PreviewPanel 与 Excel 编辑/确认弹窗采用 240 ms 展开、180 ms 收拢。popups.css 用中心裁剪产生两像素细线，再展开/收拢到中心点，不改变实际布局测量与浮窗位置；离场节点在保留动画的同时设为 inert/aria-hidden，动画取消或结束时还原，现有关闭回调和资源释放仍按原生命周期执行。通知采用 220 ms 水平滑动与高度收拢，通知容器同步调整间隔，避免余下卡片突然跳位；横向裁剪防止临时水平滚动条。prefers-reduced-motion 简化动画，不保留不可见遮罩或动画计时器。
+[PopupTransition](../src/components/ui/PopupTransition.vue) 包装实际 v-if 节点，设置、代码外观、公共 PreviewPanel采用 240 ms 展开、180 ms 收拢。popups.css 用中心裁剪产生两像素细线，再展开/收拢到中心点，不改变实际布局测量与浮窗位置；离场节点在保留动画的同时设为 inert/aria-hidden，动画取消或结束时还原，现有关闭回调和资源释放仍按原生命周期执行。通知采用 220 ms 水平滑动与高度收拢，通知容器同步调整间隔，避免余下卡片突然跳位；横向裁剪防止临时水平滚动条。prefers-reduced-motion 简化动画，不保留不可见遮罩或动画计时器。
 
 PreviewPanel 将浮窗挂到所属标签的 floating-tools 层，支持标题栏拖动与右/左/下/右下角拖拽缩放（受预览可视区域边界约束，且支持日志查找全部列表随高度自适应展开），位置与查询保留在会话中。TabStrip 测量固有标签宽度，分别处理未溢出和有横向滚动条的布局；沉浸与演示隐藏整条标签区域。
 
@@ -313,7 +302,7 @@ PDF 目录自动揭示选中项时只调整条目滚动区域，并在上下边�
 
 缩略图主动选择通过 activateThumb 记录本次目标页，current 同步收到相同目标时不再滚动侧栏；下一次不同的正文导航仍按需揭示当前项，仅调整被遮挡的边缘，过高卡片对齐顶部。鼠标按下阻止默认聚焦滚动，激活时用 preventScroll 聚焦；Enter 和 Space 复用同一入口，不取消正文跳页或缩略图绘制。
 
-[usePreviewNotice](../src/composables/usePreviewNotice.ts) 在 PreviewTab 提供按文件隔离的提示登记：格式模块只报告具名文本，模块卸载按所有者撤销，重复文字合并。当前且已就绪的文件通过 Teleport 将 [PreviewNotices](../src/components/preview/PreviewNotices.vue) 放到 App 的右下角 [NotificationStack](../src/components/ui/NotificationStack.vue)，不参与工具栏和正文排版。Word/Excel 版式警告、RecordPreview 大文件模式、缩小图片说明、JSON 降级/部分高亮和 PDF 打印限制使用该入口；操作错误、密码、查询反馈和 XLS 另存风险确认保留原位置。
+[usePreviewNotice](../src/composables/usePreviewNotice.ts) 在 PreviewTab 提供按文件隔离的提示登记：格式模块只报告具名文本，模块卸载按所有者撤销，重复文字合并。当前且已就绪的文件通过 Teleport 将 [PreviewNotices](../src/components/preview/PreviewNotices.vue) 放到 App 的右下角 [NotificationStack](../src/components/ui/NotificationStack.vue)，不参与工具栏和正文排版。Word/Excel 版式警告、RecordPreview 大文件模式、缩小图片说明、JSON 降级/部分高亮和 PDF 打印限制使用该入口；操作错误、密码和查询反馈保留原位置。
 
 手动关闭按提示键与文字记录在 PreviewFile.view.dismissedPreviewNotices 中，最多 64 项，只在内存会话保留；切换、压力淘汰与移交沿用，重新打开文件产生新会话。不同新提示可再次显示，条件消失后移除对应信息。关闭按钮获得过焦点时返回当前 preview-body，preventScroll 保持阅读位置。预览与更新通知共享排列容器，窄窗口可滚动，避免两个独立 fixed 卡片重叠；设置、沉浸、重启准备及 PDF 演示期间隐藏，不写偏好或路径历史。
 

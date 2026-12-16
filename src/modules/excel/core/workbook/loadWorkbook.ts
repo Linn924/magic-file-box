@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
-import {readXlsAlignments} from './xlsCopy';
+import {readXlsStyles} from './xlsStyles';
 export function readBasicWorkbook(bytes:Uint8Array,ext:string){
   if(ext==='csv'||ext==='tsv'){
     let text:string;
@@ -10,7 +10,7 @@ export function readBasicWorkbook(bytes:Uint8Array,ext:string){
     return XLSX.read(text,{type:'string',raw:true,FS:ext==='tsv'?'\t':undefined,cellStyles:true,cellText:true,cellHTML:false,sheetStubs:true});
   }
   const book=XLSX.read(bytes,{type:'array',cellStyles:true,cellNF:true,cellText:true,cellHTML:false,sheetStubs:true});
-  if(ext==='xls')try{readXlsAlignments(bytes,book);}catch{(book as XLSX.WorkBook&{xlsStyleWarning?:string}).xlsStyleWarning='部分 XLS 样式无法识别，已保留基础数据；另存前会提示兼容性。';}return book;
+  if(ext==='xls')try{readXlsStyles(bytes,book);}catch{(book as XLSX.WorkBook&{xlsStyleWarning?:string}).xlsStyleWarning='部分 XLS 样式无法识别，已保留基础数据。';}return book;
 }
 export async function loadWorkbook(bytes: Uint8Array, ext: string) {
   // Basic cell data remains available when the optional style engine rejects a file.

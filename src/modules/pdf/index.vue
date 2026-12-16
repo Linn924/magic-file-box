@@ -9,9 +9,6 @@ import PdfSearch from "./components/PdfSearch.vue";
 import ToolButton from '@/components/ui/ToolButton.vue';
 import PdfNav from "./components/PdfNav.vue";
 import {usePan} from './composables/usePan';
-import {useAnnotations} from './composables/useAnnotations';
-import {exportAnnotatedPage} from './core/exportNotes';
-import PdfNotes from './components/PdfNotes.vue';
 import { pageTextContent, mappedPdfText } from './core/textCache';
 import { Util } from 'pdfjs-dist';
 import {resolvePdfDestination} from './core/destination';
@@ -62,31 +59,6 @@ const searchOpen = ref(false);
 watch(searchOpen, open => { if (!open) search.clear(); });
 const passwordInput = ref("");
 const {panning}=usePan(scroll,computed(()=>!presentation.value));
-const annotations=useAnnotations(props.file);
-const notesOpen=ref(false);
-const exporting=ref(false),exportStatus=ref('');
-const exportController=new AbortController();
-async function exportNotes(){
-  const doc=pdf.value;if(!doc||exporting.value)return;
-  exporting.value=true;exportStatus.value='';
-  const page=current.value;
-  const notes=annotations.onPage(page).map(note=>({...note,rects:note.rects.map(rect=>({...rect}))}));
-  try {
-    const data=await exportAnnotatedPage(doc,page,rotate.value,notes,exportController.signal);
-    if(exportController.signal.aborted)return;
-    const result=await window.localPreview.exportPdfNotes(props.file.id,props.file.name.replace(/\.pdf$/i,'')+'-第'+page+'页-批注.png',data);
-    exportStatus.value=result==='saved'?'已保存当前页批注图片。':'已取消保存。';
-  } catch(error){if(!exportController.signal.aborted)exportStatus.value=error instanceof Error?error.message:String(error);}
-  finally {exporting.value=false;}
-}
-const paneRoot=ref<HTMLElement>(),markPosition=ref({left:8,top:8});
-function captureNotes(){if(panning.value)return;annotations.capture(scroll.value??null,rotate.value);if(annotations.pending.value&&paneRoot.value){const selection=window.getSelection(),range=selection?.rangeCount?selection.getRangeAt(0).getBoundingClientRect():undefined,bounds=paneRoot.value.getBoundingClientRect();if(range)markPosition.value={left:Math.max(8,Math.min(bounds.width-104,range.right-bounds.left-96)),top:Math.max(8,Math.min(bounds.height-40,range.bottom-bounds.top+5))};}}
-function readingScroll(){annotations.pending.value=null;sync();}
-watch([()=>props.zoom,rotate],()=>{annotations.pending.value=null;});
-function addMark(kind:'highlight'|'note'){
- annotations.add(kind);
- if(kind==='note')notesOpen.value=true;
-}
 let textGeometryRevision = 0;
 let textController=new AbortController();
 let textFrame=0;
@@ -385,7 +357,6 @@ function onKeydown(event:KeyboardEvent){
   if(handled){event.preventDefault();event.stopPropagation();}
 }
 function onWheel(event:WheelEvent){
-  annotations.pending.value=null;
   cancelReadingRestore();
   if(!event.ctrlKey&&(event.deltaY!==0||event.deltaX!==0))releasePageFocus();
   if(presentation.value){event.preventDefault();return;}
@@ -411,14 +382,13 @@ onBeforeUnmount(() => {
   clearTimeout(readingRestore);
   fullscreenCleanup?.();window.removeEventListener('keydown',onKeydown,true);
   if(presentation.value){document.documentElement.classList.remove('pdf-presentation-active');void window.localPreview.setFullscreen(priorFullscreen);}
-  exportController.abort();
   textDisposed=true;textGeometryRevision++;textController.abort();cancelAnimationFrame(textFrame);
   measureCanvas.width=0;measureCanvas.height=0;
   window.removeEventListener("pdf:open-search", handleOpenSearch);
 });
 </script>
 <template>
-  <section ref="paneRoot" class="pdf-pane" :class="{'pdf-presentation':presentation}" :aria-label="presentation?'PDF 演示模式（Esc 退出）':'PDF 预览'">
+  <section class="pdf-pane" :class="{'pdf-presentation':presentation}" :aria-label="presentation?'PDF 演示模式（Esc 退出）':'PDF 预览'">
     <Teleport
       :to="`[data-file-id='${props.file.id}'] .module-tools`"
       defer
@@ -445,11 +415,10 @@ onBeforeUnmount(() => {
           @prev="search.prev()"
           @clear="search.clear()"
         />
-        <ToolButton class="pdf-notes-toggle" icon="note" :pressed="notesOpen" :title="'本次批注（'+annotations.notes.value.length+'）'" @click="notesOpen=!notesOpen" /></span>
+        </span>
         <span class="preview-tool-group" data-pdf-group="view"><ToolButton class="pdf-rotate" icon="rotate" :title="'临时旋转（当前 '+rotate+'°）'" @click="cycleRotate" /><ToolButton class="pdf-present" icon="presentation" title="演示模式（Ctrl+Shift+P，Esc 退出）" @click="togglePresentation()" /></span>
       </span>
     </Teleport>
-    <div v-if="annotations.pending.value&&!presentation" class="pdf-selection-actions" role="toolbar" aria-label="标注所选文字" :style="{left:markPosition.left+'px',top:markPosition.top+'px'}"><ToolButton class="pdf-mark-highlight" icon="highlight" title="高亮所选文字" @click="addMark('highlight')" /><ToolButton class="pdf-mark-note" icon="note" title="为所选文字添加备注" @click="addMark('note')" /><ToolButton icon="cancel" title="取消文字标注" @click="annotations.pending.value=null" /></div>
     <form
       v-if="needPassword"
       class="pdf-password"
@@ -476,19 +445,17 @@ onBeforeUnmount(() => {
         @jump="readingJump"
         @destination="target=>{cancelReadingRestore();void jumpDestination(target)}"
       />
-      <PdfNotes v-if="notesOpen && !presentation" :notes="annotations.notes.value" :can-export="!!pdf && !!annotations.onPage(current).length" :exporting="exporting" :export-status="exportStatus" @export="exportNotes" @jump="readingJump" @remove="annotations.remove"/>
       <div
         ref="scroll"
         class="pdf-scroll"
         :data-layout="pageLayout"
         :class="{'is-panning':panning}"
         tabindex="0"
-        @scroll.passive="readingScroll"
+        @scroll.passive="sync"
         @pointerdown="cancelDestination();cancelReadingRestore()"
         @wheel="onWheel"
         @click="presentationClick"
         @contextmenu="presentationBack"
-        @mouseup="captureNotes"
       >
         <div v-if="padTop > 0" class="pdf-virtual-pad" :style="{ height: padTop + 'px' }" aria-hidden="true"></div>
         <div v-for="row in visibleRows" :key="row.pages.join('-')" class="pdf-row" role="group" :aria-label="row.pages.map(i=>'第 '+(i+1)+' 页').join('、')" :data-pages="row.pages.map(i=>i+1).join(',')" :style="rowDimensions(row)">
@@ -507,7 +474,6 @@ onBeforeUnmount(() => {
         >
           <canvas :aria-label="'PDF 第 ' + (index + 1) + ' 页'"></canvas>
           <div class="pdf-text-layer"></div>
-          <div class="pdf-user-layer" aria-hidden="true"><template v-for="mark in annotations.onPage(index+1)" :key="mark.id"><span v-for="(rect,i) in mark.rects" :key="i" class="pdf-user-mark" :class="mark.kind" :style="annotations.rectStyle(mark,rect,rotate)"></span></template></div>
         </div>
         </div>
         <div v-if="padBottom > 0" class="pdf-virtual-pad" :style="{ height: padBottom + 'px' }" aria-hidden="true"></div>

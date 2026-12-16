@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {findPdfMatches,searchPattern} from '../core/searchIndex';
 import {mappedPdfText,textCacheLimits} from '../core/textCache';
-import {mergeNoteRects,rotateNoteRect} from '../core/annotationGeometry';
 import {allocatePdfCanvas,availablePdfPixels,pdfCanvasStats,prunePdfCanvases,releasePdfCanvas} from '../core/canvasPool';
 const plain={caseSensitive:false,mode:'plain'} as const;
 assert.deepEqual(findPdfMatches('İ ABC abc','İ',plain),[{charOffset:0,length:1}]);
@@ -17,10 +16,6 @@ const content={items:[{str:''},{str:'  A  B'},{type:'beginMarkedContent'},{str:'
 assert.deepEqual(mappedPdfText(content),{text:'  A  B İ test \n C',items:[{index:1,start:0,end:6},{index:3,start:7,end:13},{index:4,start:14,end:17}]});
 assert.deepEqual(textCacheLimits(10),{pages:32,bytes:4194304});
 assert.equal(textCacheLimits(500).pages,128);assert.equal(textCacheLimits(500).bytes,16777216);
-const rects=[{x:0.1,y:0.1,width:0.1,height:0.02},{x:0.201,y:0.101,width:0.1,height:0.02},{x:0.5,y:0.1,width:0.1,height:0.02},{x:0.1,y:0.2,width:0.1,height:0.02}];
-const merged=mergeNoteRects(rects,0.002,0.002);assert.equal(merged.length,3,'merge neighbours without crossing columns or lines');
-assert.equal(mergeNoteRects([rects[0],rects[0]],0.002,0.002).length,1,'selection duplicate rects collapse');
-const restored=rotateNoteRect(rotateNoteRect(rects[0],0,90),90,0);for(const key of ['x','y','width','height'] as const)assert.ok(Math.abs(restored[key]-rects[0][key])<1e-10);
 let domReads=0;
 const canvas={width:0,height:0,get isConnected(){domReads++;return false;},closest:()=>null} as unknown as HTMLCanvasElement;
 assert.ok(allocatePdfCanvas(canvas,100,100));assert.equal(pdfCanvasStats().pixels,10000);
@@ -28,7 +23,7 @@ for(let i=0;i<50;i++)availablePdfPixels();assert.equal(domReads,0,'budget querie
 assert.ok(allocatePdfCanvas(canvas,200,100));assert.equal(pdfCanvasStats().pixels,20000,'resize replaces accounting');
 prunePdfCanvases();assert.equal(domReads,1);assert.equal(pdfCanvasStats().pixels,0);
 releasePdfCanvas(canvas);assert.equal(pdfCanvasStats().pixels,0,'release is idempotent');
-console.log('PASS PDF enhancement units: mapped offsets, matching, cache limits, rect merging and constant-time canvas accounting');
+console.log('PASS PDF enhancement units: mapped offsets, matching, cache limits, and constant-time canvas accounting');
 
 const {pageSize}=await import('../core/metadata');
 let start!:()=>void,release!:()=>void;

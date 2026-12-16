@@ -3,7 +3,6 @@ import type { PreviewFile } from '@shared/files';
 import type { PreviewLoadPhase } from '@shared/previewLoading';
 import { previewError } from '@shared/previewError';
 import { cacheDrop, cacheGet, cachePut } from '@/services/fileContentCache';
-import { waitForFileEdits } from '@/services/pendingEdits';
 import {previewCost,retainPreview} from '@/services/previewResidency';
 import { previewFrame, previewTaskKey } from './usePreviewTask';
 
@@ -33,9 +32,7 @@ export function usePreviewLoad(props: Props, restoreView: () => void, releaseCac
     loading:()=>busy.value||backgroundWork.value>0,
     cost:()=>preview.value?previewCost(preview.value.file,document.querySelector<HTMLElement>(`[data-file-id="${props.file.id}"]`)??undefined):0,
     async evict(){
-      const run=attempt;
-      await waitForFileEdits(props.file);
-      if(disposed||props.active||busy.value||backgroundWork.value||attempt!==run||!preview.value)return false;
+      if(disposed||props.active||busy.value||backgroundWork.value||!preview.value)return false;
       stop();phase.value='idle';cacheDrop(props.file.id);
       const released=nextTick().then(releaseCache);
       eviction=released;

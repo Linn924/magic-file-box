@@ -6,7 +6,6 @@ const emit = defineEmits<{open: []; settings: []; toggleTheme: []}>();
 </script>
 <template>
   <section class="welcome">
-    <slot />
     <header class="app-header">
       <button
         type="button"

@@ -12,7 +12,7 @@ import {encryptedFixture} from '../src/modules/pdf/tests/encryptedFixture';
 
 if(process.platform!=='win32')throw Error('Exit-resource process/handle checks currently target Windows');
 const exec=promisify(execFile),pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
-const caseNames=['reading','parsing','source-read','password','multi-cache','dirty-cancel','restart-clean'];
+const caseNames=['reading','parsing','source-read','password','multi-cache','restart-clean'];
 const caseIndex=process.argv.indexOf('--cases');
 const selected=caseIndex<0?caseNames:(process.argv[caseIndex+1]??'').split(',');
 if(!selected.length||selected.some(name=>!caseNames.includes(name)))throw Error('Unknown exit-resource case');

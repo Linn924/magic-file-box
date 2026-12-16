@@ -1,22 +1,13 @@
 import type {PreviewFile} from './files';
 import type {Settings} from './settings';
 export interface DesktopBridge {
-  getExclusiveState(): Promise<import('./exclusive').ExclusiveState>;
-  activateExclusiveKey(key: string): Promise<import('./exclusive').ExclusiveState>;
-  clearExclusiveKey(): Promise<import('./exclusive').ExclusiveState>;
   getUpdateState():Promise<import('./updates').UpdateState>;
   updateAction(action:import('./updates').UpdateAction):Promise<import('./updates').UpdateState>;
   onUpdateState(handler:(state:import('./updates').UpdateState)=>void):()=>void;
   onUpdateNotice(handler:()=>void):()=>void;
   onUpdatePrepare(handler:(token:string)=>void):()=>void;
   onUpdateResume(handler:(token:string)=>void):()=>void;
-  updatePrepared(token:string,report:import('./updates').RestartReport):void;
-  markModified(id:string,dirty:boolean):Promise<void>;
-  confirmDiscard(id:string,force?:boolean):Promise<boolean>;
-  saveExcelCopy(id:string,format:import('./excelEditing').ExcelCopyFormat,data:Uint8Array):Promise<'saved'|'cancelled'>;
-  excelClipboard(id:string,operation:'copy'|'paste',text?:string):Promise<string>;
-  excelRegionClipboard(id:string,operation:'copy'|'paste'|'clear',payload?:import('./excelEditing').ExcelRegionClipboard):Promise<import('./excelEditing').ExcelRegionClipboard|undefined>;
-  exportPdfNotes(id:string,name:string,data:Uint8Array):Promise<'saved'|'cancelled'>;
+  updatePrepared(token:string):void;
   pdfResources(): Promise<{pixels:number;bytes:number;documents:number}>;
   releasePdfResources(): void;
   onPdfResources(handler:(budget:{pixels:number;bytes:number;documents:number})=>void):()=>void;

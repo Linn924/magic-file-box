@@ -4,7 +4,6 @@ import type { Settings } from "@shared/contracts";
 import UpdateCenter from '@/components/updates/UpdateCenter.vue';
 import ToolbarIcon from '@/components/ui/ToolbarIcon.vue';
 import {defineAsyncComponent, onBeforeUnmount, onMounted, ref} from 'vue';
-import ExclusiveSettings from '@/components/exclusive/ExclusiveSettings.vue';
 import {loadCodeAppearanceSettings} from '@/modules/text/settings';
 const CodeAppearanceSettings=defineAsyncComponent(loadCodeAppearanceSettings);
 defineProps<{ settings: Settings }>();
@@ -14,7 +13,6 @@ const groups = [
   {id: 'windows', label: '窗口与文件'},
   {id: 'printing', label: '打印'},
   {id: 'updates', label: '软件更新'},
-  {id: 'exclusive', label: '专属服务'},
 ] as const;
 type GroupId = typeof groups[number]['id'];
 const content = ref<HTMLElement>();
@@ -220,9 +218,6 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
           <section id="settings-updates" class="settings-group" aria-label="软件更新">
             <UpdateCenter/>
             <div class="setting-row"><label for="check-updates">启动时检查新版本</label><input id="check-updates" type="checkbox" :checked="settings.checkUpdatesOnStart" @change="emit('change',{checkUpdatesOnStart:($event.target as HTMLInputElement).checked})"/></div>
-          </section>
-          <section id="settings-exclusive" class="settings-group" aria-label="专属服务">
-            <ExclusiveSettings />
           </section>
         </div>
       </div>

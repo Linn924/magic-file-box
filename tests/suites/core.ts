@@ -8,7 +8,7 @@ import {SettingsStore} from '../../electron/settings';
 import {trayMenu} from '../trayMenuDriver';
 import {checkStartupTheme} from '../startupTheme';
 const suite: Suite = async (c) => {
-  const cleanHome = "document.documentElement.dataset.exclusive==='false'&&!document.querySelector('.home-credit,.home-intro,.home-intro-title,.home-intro-canvas')";
+  const cleanHome = "!!document.querySelector('.welcome > .dropzone') && document.querySelectorAll('.welcome > *').length===3";
   await c.check(c.home, "main home uses the standard entry", cleanHome);
   const reloaded = once(c.home.webContents, 'did-finish-load');
   c.home.webContents.reload();
@@ -157,7 +157,7 @@ const suite: Suite = async (c) => {
     "multi-file tabs",
     "document.querySelectorAll('.tab').length===2",
   );
-  await c.check(tabs, "preview only contains file viewing controls", "!document.querySelector('.home-intro,.home-intro-title,.home-intro-canvas')");
+  await c.check(tabs, "preview only contains file viewing controls", "!document.querySelector('.welcome')&&!!document.querySelector('.preview-tab')");
   if (prompts !== 1 || c.program.settings.get().multiFileMode !== "tabs")
     throw Error("Multi-file preference not saved");
   await c.click(tabs, ".tab .tab-name", "data.json");

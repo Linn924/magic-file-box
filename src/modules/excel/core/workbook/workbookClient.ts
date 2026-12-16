@@ -53,7 +53,7 @@ export async function loadWorkbookPreview(id: string, bytes: Uint8Array, ext: st
         };
         worker.onerror = event => { event.preventDefault(); settle(undefined, new Error('后台表格解析失败，请重试。')); };
         worker.onmessageerror = () => settle(undefined, new Error('无法接收表格解析结果，请重试。'));
-        // Cache/editor own the source. Transfer only a private copy, never detach shared bytes.
+        // The cache owns the source. Transfer only a private copy, never detach shared bytes.
         const copy = bytes.slice();
         worker.postMessage({ kind: 'parse', bytes: copy, ext }, [copy.buffer]);
       } catch (error) { settle(undefined, error); }

@@ -21,6 +21,6 @@ pressured.add(idle.item);pressured.add(foreground.item);await pressured.trim();a
 let finish!:()=>void;const gate=new Promise<void>(resolve=>finish=resolve),pending=entry('pending');
 pending.item.evict=async()=>{await gate;if(pending.state.active)return false;pending.state.cost=0;return true;};
 pressured.add(pending.item);const trimming=pressured.trim();await Promise.resolve();pending.state.active=true;finish();await trimming;
-assert.equal(pending.state.cost,40,'reactivation while waiting for an edit prevents eviction');
-pressure=false;pending.state.active=false;await pressured.trim();assert.equal(pending.state.cost,40,'completed editing stays resident without pressure');
-console.log('PASS residency budget, LRU, loading/active protection, renderer isolation, edit wait/reactivation and no timed eviction');
+assert.equal(pending.state.cost,40,'reactivation while waiting for release prevents eviction');
+pressure=false;pending.state.active=false;await pressured.trim();assert.equal(pending.state.cost,40,'reactivated preview stays resident without pressure');
+console.log('PASS residency budget, LRU, loading/active protection, renderer isolation, release wait/reactivation and no timed eviction');
