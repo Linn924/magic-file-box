@@ -40,7 +40,7 @@ const {
         /></span>
       </span>
     </Teleport>
-    <ImageTools :file="file" :rotation="rotate" target=".image img" :size="natural"/>
+    <ImageTools :file="file" :size="natural"/>
     <div class="image">
       <div class="image-frame" :style="frameStyle">
       <img

@@ -25,8 +25,8 @@ export interface DesktopBridge {
   markdownImage(id:string,href:string):Promise<{data:Uint8Array;mime:string}>;
   markdownCopy(id:string,text:string):Promise<void>;
   onPreviewIncoming(handler:(file:PreviewFile)=>void):()=>void;
-  openPrintPanel(files:PreviewFile[]):Promise<void>;
-  printPanelFiles():Promise<PreviewFile[]>;
+  openPrintPanel(files:PreviewFile[],otherTabs?:PreviewFile[]):Promise<void>;
+  printPanelFiles(includeTabs?:boolean):Promise<{files:PreviewFile[]; available:number}>;
   onPrintIncoming(handler:()=>void):()=>void;
   previewPrintFile(file:PreviewFile):Promise<void>;
   onPreviewPrintFile(handler:(file:PreviewFile)=>void):()=>void;

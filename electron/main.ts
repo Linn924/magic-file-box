@@ -24,7 +24,6 @@ import path from "node:path";
 import {DISPLAY_NAME} from '@shared/branding';
 import {windowTheme} from '@shared/windowTheme';
 import {applicationProfile} from './settings/profile';
-import {createHomeOnOpen} from './windows/homeOnOpen';
 import { SettingsStore } from "./settings";
 import { preparePreviewFile, fileArguments, preparedFileCount,rememberPdfPassword,ownsPreparedFile,discardUnownedFiles } from "./files";
 import { createLocalSession, protectWindow, trusted,setupExternalLinks } from "./security";
@@ -70,22 +69,17 @@ let homeCreating: Promise<BrowserWindow> | undefined;
 let markServicesReady: (() => void) | undefined;
 const servicesReady = new Promise<void>((resolve) => { markServicesReady = resolve; });
 let quitting = false;
-let closePrompt = false;
 let openQueue: Promise<unknown> = Promise.resolve();
 let opening=0;
 export let updates:UpdateController;
 const icon = path.join(__dirname, "../assets/logo.png");
 const forceClose = new Set<number>();
-const homeOnOpen = createHomeOnOpen({
-  home: () => home,
-  settings: () => settings.get(),
-  save: (value) => updateSettings(value),
-  hide: (win) => hideToTray(win),
-  hasTray: () => Boolean(tray),
-  ensureTray: () => ensureTray(),
-  ensureHome: async () => (quitting ? undefined : ensureHome(true)),
-  quitting: () => quitting,
-});
+function homeOnOpen() {
+  if (quitting || settings.get().openHomeAction !== 'tray') return;
+  if (home && !home.isDestroyed()) {
+    if (home.isVisible()) hideToTray(home);
+  } else ensureTray();
+}
 
 function broadcast(value: Settings) {
   for (const win of BrowserWindow.getAllWindows())
@@ -151,36 +145,6 @@ async function openTraySettings(){
   win.show();win.focus();
   win.webContents.send('settings:open');
 }
-async function requestClose(win: BrowserWindow) {
-  if (closePrompt) return;
-  closePrompt = true;
-  try {
-    let action = settings.get().closeAction;
-    if (action === "ask") {
-      const result = await dialog.showMessageBox(win, {
-        type: "question",
-        title: "关闭魔法文件匣",
-        message: "这次想怎样关闭？",
-        detail: "退出会关闭所有预览。隐藏后可点击右下角托盘图标继续查看。",
-        buttons: ["退出软件", "隐藏到托盘", "取消"],
-        defaultId: 1,
-        cancelId: 2,
-        checkboxLabel: "记住我的选择，以后可在设置中修改",
-        checkboxChecked: true,
-      });
-      if(win.isDestroyed())return;
-      if (result.response === 2) return;
-      action = result.response === 0 ? "quit" : "tray";
-      if (result.checkboxChecked) updateSettings({ closeAction: action });
-    }
-    if (action === "quit") {
-      quitting = true;
-      app.quit();
-    } else hideToTray(win);
-  } finally {
-    closePrompt = false;
-  }
-}
 function createWindow(preview: boolean, inactive = false) {
   const theme=windowTheme(settings.get().theme,nativeTheme.shouldUseDarkColors);
   const win = new BrowserWindow({
@@ -209,7 +173,11 @@ function createWindow(preview: boolean, inactive = false) {
   win.on("close", (event) => {
     if (!preview && !quitting && !forceClose.has(win.id)) {
       event.preventDefault();
-      void requestClose(win);
+      if (settings.get().closeAction === 'tray') hideToTray(win);
+      else {
+        quitting = true;
+        app.quit();
+      }
     }
   });
   win.on("closed", () => {
@@ -244,24 +212,7 @@ function ensureHome(inactive = false): Promise<BrowserWindow> {
 export async function openPaths(paths: string[], mode?: "tabs" | "windows",view?:PreviewFile['view']) {
   if (!paths.length) return [];
   opening++;try{
-  if (!mode) {
-    const preference = settings.get().multiFileMode;
-    if (paths.length > 1 && preference === "ask") {
-      const result = await dialog.showMessageBox({
-        type: "question",
-        title: "打开多个文件",
-        message: "这些文件想怎样查看？",
-        detail:
-          "标签页：放在一个窗口里切换。独立窗口：每个文件各开一个窗口。以后可在设置中修改。",
-        buttons: ["一个窗口，标签切换", "每个文件一个窗口", "取消"],
-        defaultId: 0,
-        cancelId: 2,
-      });
-      if (result.response === 2) return [];
-      mode = result.response === 0 ? "tabs" : "windows";
-      updateSettings({ multiFileMode: mode });
-    } else mode = preference === "tabs" ? "tabs" : "windows";
-  }
+  mode ??= settings.get().multiFileMode;
   const groups = mode === "tabs" ? [paths] : paths.map((p) => [p]);
   const created: BrowserWindow[] = [];
   let hasOpenableFiles = false;
@@ -297,7 +248,7 @@ export async function openPaths(paths: string[], mode?: "tabs" | "windows",view?
     created.push(win);
     if (files.some((file) => !file.error)) hasOpenableFiles = true;
   }
-  if (hasOpenableFiles && created.some((win) => !win.isDestroyed())) await homeOnOpen();
+  if (hasOpenableFiles && created.some((win) => !win.isDestroyed())) homeOnOpen();
   return created;
   }finally{opening--;}
 }
@@ -358,12 +309,11 @@ export const ready = owner
       setupTransfers();
       setupExternalLinks();
       setupMarkdownLinks(async(target,anchor,sender,id)=>{
-        let mode=settings.get().multiFileMode;
-        if(mode==='ask'){const result=await dialog.showMessageBox(BrowserWindow.fromWebContents(sender)!,{type:'question',title:'打开链接文件',message:'在哪里打开此文件？',buttons:['当前窗口，新增标签','新窗口','取消'],defaultId:0,cancelId:2});if(result.response===2)return;mode=result.response===0?'tabs':'windows';updateSettings({multiFileMode:mode});}
+        const mode=settings.get().multiFileMode;
         if(sender.isDestroyed()||!ownsPreparedFile(sender.id,id))return;
         const view=anchor?{zoom:100,scroll:[],markdownAnchor:anchor}:undefined;
         if(mode==='windows'){await openPaths([target],'windows',view);return;}
-        const file=await preparePreviewFile(target);if(sender.isDestroyed()||!ownsPreparedFile(sender.id,id)){discardUnownedFiles([file]);return;}if(view)file.view=view;registerFiles(sender.id,[file]);if(!sender.isDestroyed()){sender.send('preview:incoming',file);if(!file.error)await homeOnOpen();}
+        const file=await preparePreviewFile(target);if(sender.isDestroyed()||!ownsPreparedFile(sender.id,id)){discardUnownedFiles([file]);return;}if(view)file.view=view;registerFiles(sender.id,[file]);if(!sender.isDestroyed()){sender.send('preview:incoming',file);if(!file.error)homeOnOpen();}
       });
       setupFullscreen();
       local = await createLocalSession(path.resolve(__dirname, "../dist"),fileSourceRouter);
@@ -414,7 +364,7 @@ export const ready = owner
         for (const name of result.filePaths)
           files.push(await preparePreviewFile(name));
         registerFiles(event.sender.id, files);
-        if (files.some((file) => !file.error)) await homeOnOpen();
+        if (files.some((file) => !file.error)) homeOnOpen();
         return files;
       });
       ipcMain.handle("preview:drop", async (event, paths: unknown) => {
@@ -438,7 +388,7 @@ export const ready = owner
               return [];
             }
             registerFiles(event.sender.id, files);
-            if (files.some((file) => !file.error)) await homeOnOpen();
+            if (files.some((file) => !file.error)) homeOnOpen();
             return files;
           } finally {
             opening--;

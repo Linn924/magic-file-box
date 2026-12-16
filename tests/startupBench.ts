@@ -36,10 +36,10 @@ if (!Number.isInteger(runs) || runs < 1) {
 }
 const label = (parseArg('--label') ?? 'baseline').replace(/[^a-zA-Z0-9._-]/g, '_');
 const openHomeActionArg = parseArg('--open-home-action') ?? 'keep';
-if (!['keep', 'tray', 'ask'].includes(openHomeActionArg)) {
-  throw new Error(`Invalid --open-home-action value: ${openHomeActionArg}. Expected keep, tray, or ask.`);
+if (!['keep', 'tray'].includes(openHomeActionArg)) {
+  throw new Error(`Invalid --open-home-action value: ${openHomeActionArg}. Expected keep or tray.`);
 }
-const openHomeAction = openHomeActionArg as 'keep' | 'tray' | 'ask';
+const openHomeAction = openHomeActionArg as 'keep' | 'tray';
 const scenariosArg = parseArg('--scenarios');
 const scenarios: ScenarioName[] = scenariosArg
   ? (scenariosArg.split(',').map((s) => s.trim()) as ScenarioName[])
@@ -81,8 +81,6 @@ const FIXED_PREFERENCES = {
   defaultZoom: 100,
   maximizePreview: false,
   checkUpdatesOnStart: false,
-  printEntry: 'all',
-  notificationDuration: 'always',
 };
 
 function createProfile(dir: string) {

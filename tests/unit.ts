@@ -75,14 +75,13 @@ assert.equal(clampZoom(1), 25);
 assert.equal(clampZoom(1000), 400);
 assert.equal(clampZoom(137.4), 137);
 assert.deepEqual(normalizeSettings({}), defaults);
-assert.equal(normalizeSettings({}).notificationDuration,'always');
-assert.equal(normalizeSettings({notificationDuration:'5s'}).notificationDuration,'5s');
-assert.equal(normalizeSettings({notificationDuration:'invalid' as never}).notificationDuration,'always');
-assert.equal(normalizeSettings({notificationDuration:null as never},{...defaults,notificationDuration:'5s'}).notificationDuration,'5s');
-assert.equal(normalizeSettings({}).openHomeAction, 'ask');
+assert.deepEqual(normalizeSettings({openHomeAction:'ask',closeAction:'ask',multiFileMode:'ask',printEntry:'all',notificationDuration:'always'} as never),defaults);
+assert.equal(defaults.openHomeAction,'keep');
+assert.equal(defaults.closeAction,'tray');
+assert.equal(defaults.multiFileMode,'tabs');
 assert.equal(normalizeSettings({openHomeAction:'tray'}).openHomeAction, 'tray');
 assert.equal(normalizeSettings({openHomeAction:'keep'}).openHomeAction, 'keep');
-assert.equal(normalizeSettings({openHomeAction:'quit' as never}).openHomeAction, 'ask');
+assert.equal(normalizeSettings({openHomeAction:'quit' as never}).openHomeAction, 'keep');
 assert.equal(normalizeSettings({openHomeAction:null as never}, {...defaults,openHomeAction:'keep'}).openHomeAction, 'keep');
 assert.equal(normalizeSettings({ defaultZoom: NaN }).defaultZoom, 100);
 assert.equal(normalizeSettings({ defaultZoom: 0 }).defaultZoom, 25);
@@ -91,12 +90,6 @@ assert.equal(normalizeSettings({}).softDarkPaper, true);
 assert.equal(normalizeSettings({ softDarkPaper: false }).softDarkPaper, false);
 assert.equal(normalizeSettings({ softDarkPaper: "yes" as never }).softDarkPaper, true);
 assert.equal(normalizeSettings({ softDarkPaper: null as never }, { ...defaults, softDarkPaper: false }).softDarkPaper, false);
-assert.equal(normalizeSettings({}).printEntry, "all");
-assert.equal(normalizeSettings({ printEntry: "none" }).printEntry, "none");
-assert.equal(
-  normalizeSettings({ printEntry: "bogus" as never }).printEntry,
-  "all",
-);
 assert.equal(
   "filePath" in normalizeSettings({ filePath: "secret" } as never),
   false,

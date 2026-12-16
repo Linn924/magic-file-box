@@ -2,7 +2,7 @@ import { defineAsyncComponent } from "vue";
 import type { PreviewModule } from "@/modules/types";
 export default {
   pageFit: true,
-  toolbar: defineAsyncComponent(() => import("./components/PrintButton.vue")),
+  toolbar: defineAsyncComponent(() => import("@/components/printing/FilePrintButton.vue")),
   id: "pdf",
   closeFile: async (id: string) => { (await import("./core/docCache")).releaseDoc(id); },
   extensions: ["pdf"],

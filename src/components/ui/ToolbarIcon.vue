@@ -9,7 +9,6 @@ const paths:Record<string,string>={
   reset:'M13 8A5 5 0 1 1 11 4M13 2v4h-4M6 8h4',
   print:'M4 6V2h8v4M4 11H2V6h12v5h-2M4 9h8v5H4V9M11 7h1',
   fullscreen:'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',
-  presentation:'M2 3h12v8H2V3M8 11v3M5 14h6M6 5l4 2-4 2V5',
   navigation:'M2 3h12v10H2V3M6 3v10M8 5h4M8 8h4M8 11h4',
   note:'M3 2h10v9l-3 3H3V2M10 14v-3h3M5 5h6M5 8h4',
   original:'M2 2h12v12H2V2M5 5v6M9 5v6M4 5h1M8 5h1',
@@ -28,7 +27,6 @@ const paths:Record<string,string>={
   jump:'M2 8h10M8 4l4 4-4 4M14 3v10',
   more:'M3 8h.1M8 8h.1M13 8h.1',
   expand:'M4 6l4 4 4-4',
-  pipette:'m3 10 6-6 3 3-6 6H3v-3ZM8 3l5 5M10 2l4 4M3 13l-1 1',
 };
 </script>
 <template><svg class="tool-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" :stroke-width="name==='more'?3:1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="paths[name]||paths.more" /></svg></template>

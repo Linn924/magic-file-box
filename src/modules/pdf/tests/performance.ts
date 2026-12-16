@@ -75,11 +75,11 @@ const suite: Suite = async c => {
         searchMs=Math.round(performance.now()-t);
       }
       if(scenario==='print-10') {
-        c.program.updateSettings({printEntry:'all'});
         await c.click(win,'.pdf-print-button');
         let panel:BrowserWindow|undefined;
         for(let i=0;i<50&&!panel;i++){panel=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('print-panel=1'));if(!panel)await c.pause(40);}
         if(!panel)throw Error('Print panel did not become available');wins.push(panel);
+        await c.click(panel,'.add-window-files');
         await c.check(panel,'ten print jobs ready',"document.querySelectorAll('.print-files li').length===10&&!document.querySelector('.print-go').disabled");
         await c.click(panel,'.print-go');
         const deadline=Date.now()+60000;

@@ -9,7 +9,6 @@ import {indexSourceMatchesAsync,sourceMatchAtAsync,type SourceSearchIndex} from 
 import {codeFolds} from './core/folding';
 import {useSyntax} from './composables/useSyntax';
 import {languageNames} from './core/languages';
-import {useCodeAppearance} from './composables/useCodeAppearance';
 import {LineHeights} from './core/lineHeights';
 import ToolButton from '@/components/ui/ToolButton.vue';
 import PreviewPanel from '@/components/preview/PreviewPanel.vue';
@@ -64,7 +63,6 @@ watch(folded,value=>{props.file.view??={zoom:props.zoom,scroll:[]};props.file.vi
 function toggleFold(line:number){const next=new Set(folded.value);if(next.has(line))next.delete(line);else next.add(line);folded.value=next;}
 function openLine(line:number){const next=new Set(folded.value);for(const range of folds.value)if(range.start<line&&range.end>=line)next.delete(range.start);if(next.size!==folded.value.size)folded.value=next;}
 watch(encoding,()=>{folded.value=new Set();jumpedLine.value=-1;});
-useCodeAppearance(()=>{if(showHtml.value)return mdReader.value?.captureReading()??(()=>{});const restore=sourcePosition(true);return ()=>{updateVirtual();void nextTick(restore);};});
 
 /** 超过此行数才启用虚拟滚动，小文件直接全量渲染 */
 const VIRTUAL_THRESHOLD = 3000;
@@ -233,7 +231,7 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
       <span class="text-tools filebar-inline" data-text-tools>
         <span v-if="file.ext==='md'" class="preview-tool-group" data-text-group="reading"><ToolButton class="md-outline-toggle" icon="navigation" title="显示 / 隐藏标题目录" :pressed="showOutline" :disabled="sourceMode" @click="showOutline=!showOutline" /><ToolButton class="md-source-toggle" :icon="sourceMode?'preview':'code'" :title="sourceMode?'查看 Markdown 排版':'查看 Markdown 源码'" :pressed="sourceMode" @click="toggleSource" /></span>
         <span class="preview-tool-group" data-text-group="query"><ToolButton class="text-search-toggle" icon="search" :pressed="showSearch" :aria-expanded="showSearch" aria-haspopup="dialog" :title="showSearch?'收起查找窗口':'查找文本内容（Ctrl+F）'" @click="showSearch=!showSearch" /><ToolButton class="text-lines-toggle" icon="lines" :pressed="!showHtml&&showLines" :disabled="showHtml" :title="showHtml?'Markdown 排版预览不显示行号':'显示 / 隐藏行号'" @click="showLines=!showLines" /></span>
-        <span v-if="!showHtml" class="preview-tool-group" data-text-group="navigation"><ToolButton class="text-go-toggle" icon="jump" title="跳转到行（Ctrl+G）" :pressed="showGo" @click="showGo=!showGo"/><template v-if="folds.length"><ToolButton class="text-fold-all" icon="minus" title="折叠所有代码块" @click="folded=new Set(folds.map(range=>range.start))"/><ToolButton class="text-unfold-all" icon="plus" title="展开所有代码块" :disabled="!folded.size" @click="folded=new Set()"/></template></span>
+        <span v-if="!showHtml" class="preview-tool-group" data-text-group="navigation"><ToolButton class="text-go-toggle" icon="jump" title="跳转到行（Ctrl+G）" :pressed="showGo" @click="showGo=!showGo"/></span>
         <label class="tool-field" title="文本编码"
           >
           <select v-model="encoding" aria-label="文本编码" title="文本编码">

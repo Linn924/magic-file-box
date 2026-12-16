@@ -36,7 +36,7 @@ onBeforeUnmount(()=>{disposed=true;resize?.disconnect();void source.value?.close
   <RecordPreview v-if="file.source?.kind==='text'" :file="file" :zoom="zoom" layout="text" notice="大型 SVG 按源码读取，避免整体生成图形节点；文件中的脚本与外部资源不会执行。" @ready="emit('ready')" @error="emit('error',$event)"/>
   <section v-else class="image-pane">
     <Teleport :to="`[data-file-id='${file.id}'] .module-tools`" defer><ToolButton class="large-image-rotate" icon="rotate" title="旋转图片" @click="rotate"/></Teleport>
-    <ImageTools :file="file" :rotation="rotation" target=".large-image-preview canvas" :size="dimensions" :header="header" preview-pixels/>
+    <ImageTools :file="file" :size="dimensions" :header="header"/>
     <div ref="area" class="image"><div class="image-frame" :style="{width:geometry.frameWidth+'px',height:geometry.frameHeight+'px'}"><SourceAsset v-if="source?.info.url" class="large-image-preview preview-content" :url="source.info.url" :file-id="file.id" :max-pixels="6_000_000" eager :style="{position:'absolute',left:'50%',top:'50%',width:geometry.width+'px',height:geometry.height+'px',minHeight:'0',maxWidth:'none',margin:0,transform:`translate(-50%, -50%) rotate(${rotation}deg)`}" @rendered="rendered" @error="emit('error',$event)"/></div></div>
     <Teleport :to="`[data-file-id='${file.id}'] .file-details`" defer><span class="image-dimensions">{{dimensions.width}} × {{dimensions.height}} · 缩小图预览</span></Teleport>
   </section>

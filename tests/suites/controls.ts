@@ -6,11 +6,12 @@ import type {Suite} from '../context';
 import {updateTest} from '../updateDriver';
 
 const suite:Suite=async c=>{
+  const {downloads, installs} = updateTest;
   const home=c.home,settings=c.program.settings.get(),bounds=home.getBounds(),zoom=home.webContents.getZoomFactor(),maximized=home.isMaximized();
   const windows:BrowserWindow[]=[];
   const settled="!document.querySelector('[class*=popup-tv-][class*=-active],[class*=notification-slide-][class*=-active]')";
   const alignment=`(() => {
-    const failures=[],root=document.querySelector('.code-appearance-dialog')||document.querySelector('.settings-panel')||document;
+    const failures=[],root=document.querySelector('.settings-panel')||document;
     for(const button of root.querySelectorAll('button')){
       const b=button.getBoundingClientRect();if(!b.width||!b.height||button.closest('[inert]'))continue;
       for(const svg of button.querySelectorAll(':scope > svg')){
@@ -41,21 +42,11 @@ const suite:Suite=async c=>{
   try{
     home.unmaximize();
     for(const [width,factor,theme] of [[1100,1,'light'],[720,1.5,'dark']] as const){
-      home.setSize(width,640);home.webContents.setZoomFactor(factor);c.program.updateSettings({theme,notificationDuration:'always'});await c.pause(180);
+      home.setSize(width,640);home.webContents.setZoomFactor(factor);c.program.updateSettings({theme});await c.pause(180);
       await openSettings();
       assert.deepEqual(await c.evaluate(home,alignment),[],'settings buttons must center text and SVGs');
-      await c.check(home,'customize text is centered horizontally',`(() => {const b=document.querySelector('.appearance-open'),r=b.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(b);const t=range.getBoundingClientRect();return Math.abs(r.left+r.width/2-t.left-t.width/2)<.6})()`);
       await c.check(home,'select has an editable surface and a centered arrow',"(()=>{const e=document.querySelector('#theme'),s=getComputedStyle(e);return s.backgroundColor!==getComputedStyle(document.querySelector('.settings-nav')).backgroundColor&&s.backgroundImage.includes('svg')&&s.backgroundPositionY==='50%'&&s.cursor==='pointer'&&parseFloat(s.paddingTop)===0&&parseFloat(s.paddingBottom)===0})()");
       await c.snapshot(home,'controls-settings-'+theme+'-'+factor);
-      await c.click(home,'.appearance-open');await c.check(home,'nested appearance transition completes',settled);
-      await c.check(home,'nested appearance controls are ready',"!!document.querySelector('.code-appearance-dialog .syntax-token')");
-      assert.deepEqual(await c.evaluate(home,alignment),[],'appearance buttons must center text and SVGs');
-      await c.check(home,'appearance preview renders line numbers and indentation without text module CSS',"(()=>{const line=document.querySelector('.appearance-sample .text-line'),no=line?.querySelector('.line-no'),body=line?.querySelector('.line-body');if(!line||!no||!body)return false;const s=getComputedStyle(line),bs=getComputedStyle(body);return s.display==='flex'&&bs.whiteSpace==='pre-wrap'&&body.getBoundingClientRect().left-no.getBoundingClientRect().right>=6})()");
-      await c.check(home,'compact italic bold and underline buttons fit without overlapping reset',"[...document.querySelectorAll('.appearance-font-flags')].every(group=>{const bounds=group.getBoundingClientRect(),reset=group.parentElement.querySelector('.tool-button-wrap').getBoundingClientRect();return [...group.querySelectorAll('button')].every(button=>{const r=button.getBoundingClientRect();return Math.abs(r.width-24)<.6&&r.left>=bounds.left-.6&&r.right<=bounds.right+.6&&r.right<=reset.left})})");
-      await c.check(home,'editable field has symmetric vertical padding and accepts text',`(()=>{const input=document.querySelector('[aria-label="代码字体"]'),s=getComputedStyle(input);input.value='Consolas';input.dispatchEvent(new Event('input',{bubbles:true}));return !input.disabled&&s.cursor==='text'&&s.backgroundColor===getComputedStyle(document.querySelector('#theme')).backgroundColor&&parseFloat(s.paddingTop)===0&&parseFloat(s.paddingBottom)===0})()`);
-      await c.check(home,'disabled fieldset uses a distinct surface and unavailable cursor',`(()=>{const field=document.querySelector('.appearance-fields'),input=document.querySelector('[aria-label="代码字体"]'),select=document.querySelector('[aria-label="使用配色预设"]'),before=getComputedStyle(input).backgroundColor;field.disabled=true;const disabled=getComputedStyle(input),drop=getComputedStyle(select);const ok=input.matches(':disabled')&&select.matches(':disabled')&&disabled.backgroundColor!==before&&disabled.cursor==='not-allowed'&&drop.cursor==='not-allowed'&&getComputedStyle(document.querySelector('#appearance-color-keyword')).cursor==='not-allowed'&&disabled.color!==getComputedStyle(document.body).color;field.disabled=false;return ok})()`);
-      await c.snapshot(home,'controls-appearance-'+theme+'-'+factor);
-      await c.click(home,'.appearance-close');await c.check(home,'nested close restores the original trigger',"!document.querySelector('.code-appearance-dialog')&&document.activeElement.classList.contains('appearance-open')&&!document.querySelector('.settings-panel').inert");
       await c.click(home,'[aria-label=关闭设置]');await c.check(home,'settings close removes its backdrop',"!document.querySelector('.modal-backdrop')");
     }
     home.setSize(1100,740);home.webContents.setZoomFactor(1);c.program.updateSettings({theme:'light'});
@@ -89,7 +80,7 @@ const suite:Suite=async c=>{
     notice.webContents.send('updates:notice');await c.pause(35);await c.evaluate(notice,freeze('.update-notice',110));
     await c.check(notice,'notification enters from the right toward its final position',"(()=>{const e=document.querySelector('.update-notice'),s=getComputedStyle(e);return new DOMMatrixReadOnly(s.transform).m41>0&&parseFloat(s.opacity)>0&&parseFloat(s.opacity)<1&&!e.inert})()");
     await resume(notice);await c.click(notice,'.update-dismiss');await c.check(notice,'update close finishes',"!document.querySelector('.update-notice')");
-    assert.equal(updateTest.downloads,0);assert.equal(updateTest.installs,0);
+    assert.equal(updateTest.downloads,downloads);assert.equal(updateTest.installs,installs);
 
     const debuggerApi=home.webContents.debugger;debuggerApi.attach('1.3');
     try{
@@ -99,7 +90,7 @@ const suite:Suite=async c=>{
       await c.click(home,'[aria-label=关闭设置]');await c.check(home,'reduced motion close removes the surface promptly',"!document.querySelector('.modal-backdrop')");
     }finally{await debuggerApi.sendCommand('Emulation.setEmulatedMedia',{features:[]});debuggerApi.detach();}
   }finally{
-    for(const win of [home,...windows])if(!win.isDestroyed())await c.evaluate(win,"document.getAnimations().forEach(a=>{if(a.playState==='paused')a.play()});document.querySelector('.appearance-close')?.click();document.querySelector('[aria-label=关闭设置]')?.click()").catch(()=>{});
+    for(const win of [home,...windows])if(!win.isDestroyed())await c.evaluate(win,"document.getAnimations().forEach(a=>{if(a.playState==='paused')a.play()});document.querySelector('[aria-label=关闭设置]')?.click()").catch(()=>{});
     for(const win of windows)c.close(win);
     home.webContents.setZoomFactor(zoom);home.setBounds(bounds);if(maximized)home.maximize();c.program.updateSettings(settings);
   }

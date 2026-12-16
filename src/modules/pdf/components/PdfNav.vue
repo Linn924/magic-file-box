@@ -580,16 +580,6 @@ const hasOutline = computed(() => outline.value.length > 0);
     </div>
     <div
       v-show="tab === 'thumbs'"
-      class="thumb-pane"
-    >
-      <label class="thumb-size-control">缩略图尺寸
-        <select class="thumb-size-select" :value="navWidth" aria-label="缩略图尺寸" @change="setNavWidth(Number(($event.target as HTMLSelectElement).value))">
-          <option :value="168">小</option><option :value="216">中</option><option :value="272">大</option>
-        </select>
-      </label>
-    </div>
-    <div
-      v-show="tab === 'thumbs'"
       ref="thumbHost"
       class="pdf-thumbs"
       role="tabpanel"

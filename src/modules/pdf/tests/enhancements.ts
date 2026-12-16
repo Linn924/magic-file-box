@@ -26,21 +26,6 @@ const suite:Suite=async c=>{
   await key(win,'R','shiftKey:true');await c.check(win,'Shift R rotates PDF counterclockwise',"document.querySelector('.pdf-rotate').title.includes('0°')");
   await c.evaluate(win,"(()=>{const input=document.querySelector('.zoom-control input');input.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}))})()");
   await c.check(win,'editing inputs does not trigger PDF shortcuts',"document.querySelector('.page-nav input').value==='1'");
-  await c.click(win,'.pdf-present');
-  await c.check(win,'presentation shows one proportional page on black stage',"(()=>{const root=document.querySelector('.pdf-scroll'),page=root.querySelector('.pdf-page');return document.documentElement.classList.contains('pdf-presentation-active')&&root.querySelectorAll('.pdf-page').length===1&&getComputedStyle(root).backgroundColor==='rgb(0, 0, 0)'&&page.clientWidth<=root.clientWidth&&page.clientHeight<=root.clientHeight&&getComputedStyle(document.querySelector('.page-nav')).display==='none'})()");
-  if(!win.isFullScreen())throw Error('Presentation must enter native fullscreen');
-  await key(win,'ArrowRight');await c.check(win,'presentation arrow advances a single page',"document.querySelector('.pdf-page').dataset.page==='1'&&document.querySelectorAll('.pdf-page').length===1");
-  await c.evaluate(win,"document.querySelector('.pdf-scroll').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
-  await c.check(win,'presentation right click goes back',"document.querySelector('.pdf-page').dataset.page==='0'");
-  await key(win,' ');await c.check(win,'presentation Space advances without panning',"document.querySelector('.pdf-page').dataset.page==='1'&&!document.querySelector('.pan-ready')");
-  await key(win,'Escape');await c.check(win,'presentation exit restores reader and zoom',"!document.querySelector('.pdf-presentation')&&document.querySelector('.zoom-control input').value==='100'");
-  await c.pause(200);if(win.isFullScreen())throw Error('Presentation exit must restore native window');
-  win.show();win.focus();await c.pause(120);
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'P',modifiers:['control','shift']});
-  win.webContents.sendInputEvent({type:'keyUp',keyCode:'P',modifiers:['control','shift']});
-  await c.check(win,'native Ctrl Shift P reaches presentation shortcut',"!!document.querySelector('.pdf-presentation')");
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
-  await c.check(win,'native Escape exits presentation via fullscreen notification',"!document.querySelector('.pdf-presentation')");
   c.close(win);
 
   const tabs=(await c.program.openPaths([c.fixture('document.pdf'),c.fixture('text.txt')],'tabs'))[0];
@@ -75,13 +60,10 @@ const suite:Suite=async c=>{
   const query=async(value:string)=>{await c.check(search,'search controls ready for '+value,"!!document.querySelector('.pdf-search-go:not(:disabled)')");await c.evaluate(search,`(()=>{const i=document.querySelector('.pdf-search-input');i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);await c.click(search,'.pdf-search-go');};
   await query('Local');await c.check(search,'case-insensitive search finds both cases',"document.querySelector('.pdf-search-count').textContent.includes('1 / 2')");
   await c.click(search,'.pdf-search-case');await c.check(search,'case-sensitive search filters cases',"document.querySelector('.pdf-search-count').textContent.includes('1 / 1')");
-  await c.evaluate(search,"(()=>{const mode=document.querySelector('.pdf-search-mode');mode.value='wildcard';mode.dispatchEvent(new Event('change',{bubbles:true}))})()");
-  await query('HT-2026-????');await c.check(search,'wildcard worker finds structured identifiers',"document.querySelector('.pdf-search-count').textContent.includes('1 / 2')&&document.querySelector('.pdf-hit')?.textContent==='HT-2026-1234'");
-  await c.evaluate(search,"(()=>{const mode=document.querySelector('.pdf-search-mode');mode.value='regex';mode.dispatchEvent(new Event('change',{bubbles:true}))})()");
-  await query('HT-2026-[0-9]{4}');await c.check(search,'regex worker maps match to DOM text',"document.querySelector('.pdf-search-count').textContent.includes('1 / 2')&&document.querySelector('.pdf-hit')?.textContent==='HT-2026-1234'");
-  await query('[');await c.check(search,'invalid regex gives recoverable error',"!!document.querySelector('.pdf-search-error')");
-  await query('(a+)+$');await c.check(search,'expensive regex terminates at deadline',"document.querySelector('.pdf-search-error')?.textContent.includes('超时')");
-  await query('Local');await c.check(search,'search recovers after regex timeout',"document.querySelector('.pdf-search-count').textContent.includes('1 / 1')");
+  await query('HT-2026-????');
+  await c.check(search,'question marks are literal',"document.querySelector('.pdf-search-count').textContent.includes('无结果')&&!document.querySelector('.pdf-search-mode')");
+  await query('HT-2026-1234');
+  await c.check(search,'literal search maps to text',"document.querySelector('.pdf-hit')?.textContent==='HT-2026-1234'");
   c.close(search);
 
   longFixture(c.fixture('enhancement-long.pdf'),160);

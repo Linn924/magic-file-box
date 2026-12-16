@@ -165,17 +165,13 @@ void (async () => {
     await waitHomeReady(homeWindows()[0]);
     app.quit();
   } else if (caseName === 'ask') {
-    await waitFor(() => prompts === 1, 'open-home ask prompt once');
-    assert.equal(createdRoles[0], 'preview', 'Preview window must be created before Home');
+    await waitFor(() => homeWindows().length===1,'legacy ask starts with home');
     await waitPreviewReady(previewWindows()[0]);
-    const homes = homeWindows();
-    assert.equal(homes.length, 1);
-    assert.equal(homes[0].isVisible(), false, 'Home must be hidden to tray after choosing tray');
-    assert.ok(trayMenu(), 'Tray must exist after choosing tray');
-    assert.equal(program.settings.get().openHomeAction, 'tray', 'Choice must persist');
-    const saved = JSON.parse(readFileSync(path.join(app.getPath('userData'), 'preferences.json'), 'utf8'));
-    assert.equal(saved.openHomeAction, 'tray');
-    clickTrayItem('退出软件');
+    await waitHomeReady(homeWindows()[0]);
+    assert.equal(prompts,0);
+    assert.equal(homeWindows()[0].isVisible(),true);
+    assert.equal(program.settings.get().openHomeAction,'keep');
+    app.quit();
   } else if (caseName === 'second-instance-host') {
     await waitFor(() => previewWindows().length === 2, 'both startup and second-instance previews created');
     assert.equal(homeWindows().length, 0, 'Home must not be created in tray mode');

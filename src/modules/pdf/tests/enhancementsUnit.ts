@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict';
-import {findPdfMatches,searchPattern} from '../core/searchIndex';
+import {findPdfMatches} from '../core/searchIndex';
 import {mappedPdfText,textCacheLimits} from '../core/textCache';
 import {allocatePdfCanvas,availablePdfPixels,pdfCanvasStats,prunePdfCanvases,releasePdfCanvas} from '../core/canvasPool';
-const plain={caseSensitive:false,mode:'plain'} as const;
+const plain={caseSensitive:false} as const;
 assert.deepEqual(findPdfMatches('İ ABC abc','İ',plain),[{charOffset:0,length:1}]);
 assert.deepEqual(findPdfMatches('İ','i',plain),[{charOffset:0,length:1}],'partial case-fold expansion still highlights the original glyph');
 assert.equal(findPdfMatches('ABC abc','ABC',{...plain,caseSensitive:true}).length,1);
-assert.deepEqual(findPdfMatches('HT-2026-1234 HT-2026-5678','HT-2026-????',{...plain,mode:'wildcard'}),[{charOffset:0,length:12},{charOffset:13,length:12}]);
-assert.deepEqual(findPdfMatches('abc abc','a.c',{...plain,mode:'regex'}),[{charOffset:0,length:3},{charOffset:4,length:3}]);
-assert.deepEqual(findPdfMatches('😀x','(?=.)',{...plain,mode:'regex'}),[],'zero-width Unicode expressions terminate');
-assert.throws(()=>findPdfMatches('abc','[',{...plain,mode:'regex'}));
-assert.throws(()=>searchPattern('a'.repeat(513),'regex'));
 assert.equal(findPdfMatches('***','*',plain).length,3,'plain punctuation stays literal');
 const content={items:[{str:''},{str:'  A  B'},{type:'beginMarkedContent'},{str:'İ test'},{str:'\n C'}]} as unknown as Parameters<typeof mappedPdfText>[0];
 assert.deepEqual(mappedPdfText(content),{text:'  A  B İ test \n C',items:[{index:1,start:0,end:6},{index:3,start:7,end:13},{index:4,start:14,end:17}]});

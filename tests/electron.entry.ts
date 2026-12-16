@@ -40,7 +40,6 @@ import textsearch from '@/modules/text/tests/sourceSearch';
 import logfindall from '@/modules/text/tests/logFindAll';
 import syntax from '@/modules/text/tests/syntax';
 import appearance from '@/modules/text/tests/appearance';
-import appearancelayout from '@/modules/text/tests/appearanceLayout';
 import image from "@/modules/image/tests/e2e";
 import bench from "@/modules/pdf/tests/bench";
 import pdfperf from "@/modules/pdf/tests/performance";
@@ -120,7 +119,6 @@ const suites: Record<string, Suite> = {
   logfindall,
   syntax,
   appearance,
-  appearancelayout,
   image,
   bench,
   pdfperf,
@@ -230,8 +228,8 @@ program.ready
         console.log("SUITE " + name);
         program.updateSettings({
           theme: "light",
-          closeAction: "ask",
-          openHomeAction: name === 'core' ? 'ask' : 'keep',
+          closeAction: "tray",
+          openHomeAction: 'keep',
           multiFileMode: "windows",
         });
         await suites[name](context);

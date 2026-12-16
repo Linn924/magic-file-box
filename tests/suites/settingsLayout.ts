@@ -6,7 +6,7 @@ const suite: Suite = async c => {
   const win = c.home;
   const settings = c.program.settings.get(), bounds = win.getBounds();
   const zoom = win.webContents.getZoomFactor(), maximized = win.isMaximized();
-  const groups = ['appearance', 'windows', 'printing', 'updates'];
+  const groups = ['appearance', 'windows', 'updates'];
   const click = async (target: BrowserWindow, selector: string) => {
     const point = await c.evaluate<{x: number; y: number}>(target, `(() => {
       const element = document.querySelector(${JSON.stringify(selector)}), r = element.getBoundingClientRect();
@@ -47,14 +47,14 @@ const suite: Suite = async c => {
       win.setSize(width, height);
       await c.pause(160);
       await c.click(win, '.settings-button');
-      await c.check(win, 'all settings load together', "!!document.querySelector('.appearance-open') && !!document.querySelector('.update-check')");
+      await c.check(win, 'all settings load together', "!!document.querySelector('#code-preset') && !!document.querySelector('.update-check')");
       assert.deepEqual(await c.evaluate(win, "[...document.querySelectorAll('.settings-nav button')].map(b=>b.getAttribute('aria-controls'))"), groups.map(id => 'settings-' + id));
       assert.deepEqual(await c.evaluate(win, "[...document.querySelectorAll('.settings-content > .settings-group')].map(s=>s.id)"), groups.map(id => 'settings-' + id));
-      const fieldGroups = await c.evaluate(win, "Object.fromEntries(['theme','soft-dark-paper','notification-duration','open-home-action','close-action','multi-mode','default-zoom','maximize','print-entry','check-updates'].map(id=>[id,document.getElementById(id).closest('.settings-group').id]))");
+      const fieldGroups = await c.evaluate(win, "Object.fromEntries(['theme','soft-dark-paper','code-preset','open-home-action','close-action','multi-mode','default-zoom','maximize','check-updates'].map(id=>[id,document.getElementById(id).closest('.settings-group').id]))");
       assert.deepEqual(fieldGroups, {
-        theme: 'settings-appearance', 'soft-dark-paper': 'settings-appearance', 'notification-duration':'settings-appearance', 'open-home-action': 'settings-windows', 'close-action': 'settings-windows',
+        theme: 'settings-appearance', 'soft-dark-paper': 'settings-appearance', 'code-preset':'settings-appearance', 'open-home-action': 'settings-windows', 'close-action': 'settings-windows',
         'multi-mode': 'settings-windows', 'default-zoom': 'settings-windows', maximize: 'settings-windows',
-        'print-entry': 'settings-printing', 'check-updates': 'settings-updates',
+        'check-updates': 'settings-updates',
       });
       const name = width + 'x' + height + '-' + factor;
       await c.check(win, 'only settings content scrolls and navigation fits ' + name, fixedChrome);
@@ -80,10 +80,6 @@ const suite: Suite = async c => {
       }
       await click(win, '[aria-controls="settings-appearance"]');
       await c.check(win, 'appearance group returns to the top ' + name, aligned('appearance'));
-      await click(win, '.appearance-open');
-      await c.check(win, 'nested appearance editor remains usable ' + name, "!!document.querySelector('.code-appearance-dialog .syntax-token') && document.querySelector('.settings-panel').inert");
-      await c.evaluate(win, "document.querySelector('.code-appearance-dialog').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
-      await c.check(win, 'nested Escape restores parent and entry focus ' + name, "!document.querySelector('.code-appearance-dialog') && !document.querySelector('.settings-panel').inert && document.activeElement.classList.contains('appearance-open')");
       await c.snapshot(win, 'settings-appearance-' + name);
       win.webContents.sendInputEvent({type: 'keyDown', keyCode: 'Escape'});
       win.webContents.sendInputEvent({type: 'keyUp', keyCode: 'Escape'});
@@ -96,16 +92,16 @@ const suite: Suite = async c => {
     const preview = await c.open('text.txt');
     try {
       await c.click(preview, '.settings-button');
-      await c.check(preview, 'preview shares grouped settings', "document.querySelectorAll('.settings-nav button').length === 4");
-      await click(preview, '[aria-controls="settings-printing"]');
-      await c.check(preview, 'preview group navigation aligns', aligned('printing'));
-      await c.evaluate(preview, "(() => {const e=document.querySelector('#print-entry');e.value='current';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
-      await c.check(preview, 'grouped settings preserve normal saving', "document.querySelector('#print-entry').value === 'current'");
-      assert.equal(c.program.settings.get().printEntry, 'current');
+      await c.check(preview, 'preview shares grouped settings', "document.querySelectorAll('.settings-nav button').length === 3");
+      await click(preview, '[aria-controls="settings-windows"]');
+      await c.check(preview, 'preview group navigation aligns', aligned('windows'));
+      await c.evaluate(preview, "(() => {const e=document.querySelector('#default-zoom');e.value='125';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await c.check(preview, 'grouped settings preserve normal saving', "document.querySelector('#default-zoom').value === '125'");
+      assert.equal(c.program.settings.get().defaultZoom, 125);
       await click(preview, '[aria-label="关闭设置"]');
     } finally { c.close(preview); }
   } finally {
-    await c.evaluate(win, "document.querySelector('.appearance-close')?.click();document.querySelector('[aria-label=\"关闭设置\"]')?.click()");
+    await c.evaluate(win, "document.querySelector('[aria-label=\"关闭设置\"]')?.click()");
     win.webContents.setZoomFactor(zoom);
     win.setBounds(bounds);
     if (maximized) win.maximize();

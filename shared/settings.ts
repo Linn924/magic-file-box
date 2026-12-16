@@ -1,68 +1,45 @@
-import {defaultCodeAppearance,normalizeCodeAppearance,type CodeAppearance} from './codeAppearance';
-export type Theme = "light" | "dark" | "system";
-export type PrintEntry = "all" | "current" | "none";
-export type NotificationDuration = 'always'|'5s';
+export type Theme = 'light' | 'dark' | 'system';
 export interface Settings {
   theme: Theme;
   softDarkPaper: boolean;
-  closeAction: "ask" | "quit" | "tray";
-  openHomeAction: "ask" | "tray" | "keep";
-  multiFileMode: "ask" | "tabs" | "windows";
+  closeAction: 'quit' | 'tray';
+  openHomeAction: 'tray' | 'keep';
+  multiFileMode: 'tabs' | 'windows';
   defaultZoom: number;
   maximizePreview: boolean;
-  printEntry: PrintEntry;
-  checkUpdatesOnStart:boolean;
-  notificationDuration:NotificationDuration;
-  codeAppearance:CodeAppearance;
+  checkUpdatesOnStart: boolean;
+  codePreset: 'default' | 'soft' | 'contrast';
 }
 export const defaults: Settings = {
-  theme: "light",
+  theme: 'light',
   softDarkPaper: true,
-  closeAction: "ask",
-  openHomeAction: "ask",
-  multiFileMode: "ask",
+  closeAction: 'tray',
+  openHomeAction: 'keep',
+  multiFileMode: 'tabs',
   defaultZoom: 100,
   maximizePreview: true,
-  printEntry: "all",
-  checkUpdatesOnStart:true,
-  notificationDuration:'always',
-  codeAppearance:defaultCodeAppearance(),
+  checkUpdatesOnStart: true,
+  codePreset: 'default',
 };
-export function normalizeSettings(
-  input: Partial<Settings> = {},
-  base: Settings = defaults,
-): Settings {
+export function normalizeSettings(input: Partial<Settings> = {}, base: Settings = defaults): Settings {
   return {
-    theme: ["light", "dark", "system"].includes(input.theme ?? "")
-      ? input.theme!
-      : base.theme,
-    softDarkPaper:
-      typeof input.softDarkPaper === "boolean"
-        ? input.softDarkPaper
-        : base.softDarkPaper,
-    closeAction: ["ask", "quit", "tray"].includes(input.closeAction ?? "")
-      ? input.closeAction!
-      : base.closeAction,
-    openHomeAction: ["ask", "tray", "keep"].includes(input.openHomeAction ?? "")
+    theme: ['light', 'dark', 'system'].includes(input.theme ?? '') ? input.theme! : base.theme,
+    softDarkPaper: typeof input.softDarkPaper === 'boolean' ? input.softDarkPaper : base.softDarkPaper,
+    closeAction: ['quit', 'tray'].includes(input.closeAction ?? '') ? input.closeAction! : base.closeAction,
+    openHomeAction: ['tray', 'keep'].includes(input.openHomeAction ?? '')
       ? input.openHomeAction!
       : base.openHomeAction,
-    multiFileMode: ["ask", "tabs", "windows"].includes(
-      input.multiFileMode ?? "",
-    )
+    multiFileMode: ['tabs', 'windows'].includes(input.multiFileMode ?? '')
       ? input.multiFileMode!
       : base.multiFileMode,
     defaultZoom: Number.isFinite(input.defaultZoom)
       ? Math.min(400, Math.max(25, Math.round(input.defaultZoom!)))
       : base.defaultZoom,
-    maximizePreview:
-      typeof input.maximizePreview === "boolean"
-        ? input.maximizePreview
-        : base.maximizePreview,
-    printEntry: ["all", "current", "none"].includes(input.printEntry ?? "")
-      ? input.printEntry!
-      : base.printEntry,
-    checkUpdatesOnStart:typeof input.checkUpdatesOnStart==='boolean'?input.checkUpdatesOnStart:base.checkUpdatesOnStart,
-    notificationDuration:['always','5s'].includes(input.notificationDuration??'')?input.notificationDuration!:base.notificationDuration,
-    codeAppearance:normalizeCodeAppearance(input.codeAppearance,base.codeAppearance),
+    maximizePreview: typeof input.maximizePreview === 'boolean' ? input.maximizePreview : base.maximizePreview,
+    checkUpdatesOnStart:
+      typeof input.checkUpdatesOnStart === 'boolean' ? input.checkUpdatesOnStart : base.checkUpdatesOnStart,
+    codePreset: ['default', 'soft', 'contrast'].includes(input.codePreset ?? '')
+      ? input.codePreset!
+      : base.codePreset,
   };
 }

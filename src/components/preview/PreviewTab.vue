@@ -30,7 +30,6 @@ function dismissNotice(){
   if(restore)void nextTick(()=>document.querySelector<HTMLElement>(`[data-file-id="${props.file.id}"] .preview-body`)?.focus({preventScroll:true}));
 }
 const printAllowed=ref(props.file.view?.pdfPrintAllowed!==false);
-provide('pdfAllowPrint',printAllowed);
 provide('pdf:set-print-permission',(allowed:boolean,password?:string)=>{
   printAllowed.value=allowed;
   props.file.view ??= {zoom:props.initialZoom,scroll:[]};
@@ -138,8 +137,7 @@ async function loaded() {
     <div class="filebar actbar" role="toolbar" aria-label="文件预览工具">
       <span v-if="!error" class="preview-tool-group" data-preview-group="view"><ZoomControl v-model="zoom" /><FitControl v-if="module?.pageFit && (!file.source || ['pdf','image'].includes(file.source.kind))" v-model="fitMode" @update:model-value="zoom = 100" /></span>
       <span class="module-tools" :data-tools-for="file.id"></span>
-      <span v-if="module?.toolbar && !error && !file.source" class="preview-tool-group" data-preview-group="output"><component
-        v-if="module?.toolbar && !error && !file.source"
+      <span v-if="module?.toolbar && !error && !file.source && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
         :is="module.toolbar"
         :file="file"
       /></span>

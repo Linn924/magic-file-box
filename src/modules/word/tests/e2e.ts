@@ -9,7 +9,7 @@ const suite: Suite = async (c) => {
   await navigation(c);
   for (const name of ["document.docx", "legacy.doc"]) {
     const win = await c.open(name);
-    if(name==='legacy.doc')await c.check(win,'legacy DOC keeps its existing supported tools',"document.querySelector('.file-print-button')?.disabled&&document.querySelector('.file-print-button').title.includes('不支持打印')&&!document.querySelector('.word-search-toggle,.word-outline-toggle')");
+    if(name==='legacy.doc')await c.check(win,'legacy DOC keeps its existing supported tools',"!document.querySelector('.file-print-button')&&!document.querySelector('.word-search-toggle,.word-outline-toggle')");
     await c.check(
       win,
       "Word content " + name,

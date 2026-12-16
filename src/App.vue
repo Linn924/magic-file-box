@@ -39,7 +39,7 @@ const {
   save,
   toggleTheme,
 } = useApplication();
-provideNotificationPolicy(() => settings.value.notificationDuration, () => showSettings.value || immersive.value || updateLocked.value);
+provideNotificationPolicy(() => showSettings.value || immersive.value || updateLocked.value);
 </script>
 <template>
   <main

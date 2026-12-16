@@ -53,8 +53,8 @@ const bridge: DesktopBridge = {
   closeFileSource: token => ipcRenderer.invoke('source:close',token),
   setPdfPassword:(id,password)=>ipcRenderer.invoke('pdf:password',id,password),
   openExternal: (url: string) => ipcRenderer.invoke('external:open',url),
-  openPrintPanel: (files) => ipcRenderer.invoke("print:open-panel", files),
-  printPanelFiles: () => ipcRenderer.invoke("print:panel-files"),
+  openPrintPanel: (files,otherTabs) => ipcRenderer.invoke("print:open-panel", files,otherTabs),
+  printPanelFiles: includeTabs => ipcRenderer.invoke("print:panel-files",includeTabs),
   onPrintIncoming: (handler) => {
     ipcRenderer.on("print:incoming", handler);
     return () => ipcRenderer.removeListener("print:incoming", handler);

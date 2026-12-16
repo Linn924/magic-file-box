@@ -3,15 +3,12 @@ import '@/styles/components/settings.css';
 import type { Settings } from "@shared/contracts";
 import UpdateCenter from '@/components/updates/UpdateCenter.vue';
 import ToolbarIcon from '@/components/ui/ToolbarIcon.vue';
-import {defineAsyncComponent, onBeforeUnmount, onMounted, ref} from 'vue';
-import {loadCodeAppearanceSettings} from '@/modules/text/settings';
-const CodeAppearanceSettings=defineAsyncComponent(loadCodeAppearanceSettings);
+import {onBeforeUnmount, onMounted, ref} from 'vue';
 defineProps<{ settings: Settings }>();
 const emit = defineEmits<{ close: []; change: [value: Partial<Settings>] }>();
 const groups = [
   {id: 'appearance', label: '外观'},
   {id: 'windows', label: '窗口与文件'},
-  {id: 'printing', label: '打印'},
   {id: 'updates', label: '软件更新'},
 ] as const;
 type GroupId = typeof groups[number]['id'];
@@ -73,7 +70,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
           <section id="settings-appearance" class="settings-group" aria-labelledby="settings-appearance-title">
             <h3 id="settings-appearance-title">外观</h3>
             <div class="setting-row">
-              <label for="theme">外观</label
+              <label for="theme">主题</label
               ><select
                 id="theme"
                 :value="settings.theme"
@@ -104,45 +101,29 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
               />
             </div>
             <p id="soft-dark-paper-help" class="settings-help">黑夜模式下轻度降低 PDF、Word、PPT 纸张与 Excel 未着色单元格亮度，保留原有彩色填充与打印原色。</p>
-            <CodeAppearanceSettings :value="settings.codeAppearance"/>
             <div class="setting-row">
-              <label for="notification-duration">消息通知</label>
-              <select id="notification-duration" :value="settings.notificationDuration" aria-describedby="notification-duration-help"
-                @change="emit('change',{notificationDuration:($event.target as HTMLSelectElement).value as Settings['notificationDuration']})">
-                <option value="always">一直显示</option>
-                <option value="5s">5 秒后自动关闭</option>
+              <label for="code-preset">代码高亮预设</label>
+              <select id="code-preset" :value="settings.codePreset"
+                @change="emit('change', {codePreset: ($event.target as HTMLSelectElement).value as Settings['codePreset']})">
+                <option value="default">默认</option>
+                <option value="soft">柔和</option>
+                <option value="contrast">高对比</option>
               </select>
             </div>
-            <p id="notification-duration-help" class="settings-help">控制右下角消息的停留时间，两种方式均可点击通知右上角关闭。</p>
           </section>
           <section id="settings-windows" class="settings-group" aria-labelledby="settings-windows-title">
             <h3 id="settings-windows-title">窗口与文件</h3>
             <div class="setting-row">
-              <label for="open-home-action">打开文件时隐藏主页到托盘</label>
-              <select id="open-home-action" :value="settings.openHomeAction"
-                @change="emit('change', {openHomeAction: ($event.target as HTMLSelectElement).value as Settings['openHomeAction']})">
-                <option value="ask">每次询问</option>
-                <option value="tray">始终隐藏</option>
-                <option value="keep">不隐藏</option>
-              </select>
+              <label for="open-home-action">打开文件后隐藏首页</label>
+              <input type="checkbox" id="open-home-action" :checked="settings.openHomeAction === 'tray'"
+                @change="emit('change',{openHomeAction: ($event.target as HTMLInputElement).checked ? 'tray' : 'keep'})" />
             </div>
             <div class="setting-row">
-              <label for="close-action">关闭首页时</label
-              ><select
-                id="close-action"
-                :value="settings.closeAction"
-                @change="
-                  emit('change', {
-                    closeAction: ($event.target as HTMLSelectElement)
-                      .value as Settings['closeAction'],
-                  })
-                "
-              >
-                <option value="ask">每次询问</option>
-                <option value="quit">退出软件</option>
-                <option value="tray">隐藏到右下角托盘</option>
-              </select>
+              <label for="close-action">关闭首页时隐藏到托盘</label>
+              <input type="checkbox" id="close-action" :checked="settings.closeAction === 'tray'" aria-describedby="close-help"
+                @change="emit('change',{closeAction: ($event.target as HTMLInputElement).checked ? 'tray' : 'quit'})" />
             </div>
+            <p id="close-help" class="settings-help">关闭此选项后，关闭首页将退出软件并关闭所有预览窗口。</p>
             <div class="setting-row">
               <label for="multi-mode">同时打开多个文件</label
               ><select
@@ -155,7 +136,6 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
                   })
                 "
               >
-                <option value="ask">下次打开时询问</option>
                 <option value="tabs">一个窗口，标签切换</option>
                 <option value="windows">每个文件一个窗口</option>
               </select>
@@ -194,34 +174,13 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
               />
             </div>
           </section>
-          <section id="settings-printing" class="settings-group" aria-labelledby="settings-printing-title">
-            <h3 id="settings-printing-title">打印</h3>
-            <div class="setting-row">
-              <label for="print-entry">点击“打印”时列表</label
-              ><select
-                id="print-entry"
-                :value="settings.printEntry"
-                @change="
-                  emit('change', {
-                    printEntry: ($event.target as HTMLSelectElement)
-                      .value as Settings['printEntry'],
-                  })
-                "
-              >
-                <option value="all">本窗口全部可打印文件</option>
-                <option value="current">仅当前文件</option>
-                <option value="none">不自动加入（手动添加）</option>
-              </select>
-            </div>
-
-          </section>
           <section id="settings-updates" class="settings-group" aria-label="软件更新">
             <UpdateCenter/>
             <div class="setting-row"><label for="check-updates">启动时检查新版本</label><input id="check-updates" type="checkbox" :checked="settings.checkUpdatesOnStart" @change="emit('change',{checkUpdatesOnStart:($event.target as HTMLInputElement).checked})"/></div>
           </section>
         </div>
       </div>
-      <footer class="settings-footer"><p class="settings-help">常规设置自动保存；代码高亮外观点击“应用并保存”后生效。文件和预览记录不会保存。</p></footer>
+      <footer class="settings-footer"><p class="settings-help">设置自动保存。文件和预览记录不会保存。</p></footer>
     </section>
   </div>
 </template>

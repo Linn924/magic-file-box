@@ -22,13 +22,13 @@ export function imageExif(input:Uint8Array):ImageInfoField[]{
     const bounds=(at:number,n:number)=>{if(!Number.isSafeInteger(at)||!Number.isSafeInteger(n)||at<base||n<0||at+n>end)throw Error('EXIF boundary');};
     const u16=(at:number)=>{bounds(at,2);return view.getUint16(at,little);},u32=(at:number)=>{bounds(at,4);return view.getUint32(at,little);};
     if(u16(base+2)!==42)return [];
-    const tags=new Map<number,string|number[]>(),gps=new Map<number,string|number[]>(),visited=new Set<number>();let entries=0;
+    const tags=new Map<number,string|number[]>(),visited=new Set<number>();let entries=0;
     const read=(offset:number,target:typeof tags,depth=0)=>{
       if(depth>4||visited.has(offset))return;visited.add(offset);const at=base+offset,count=u16(at);if(count>256||entries+count>512)throw Error('EXIF entries');entries+=count;bounds(at+2,count*12+4);
       for(let i=0;i<count;i++){
         const entry=at+2+i*12,tag=u16(entry),type=u16(entry+2),count=u32(entry+4),size=({1:1,2:1,3:2,4:4,5:8,7:1,9:4,10:8} as Record<number,number>)[type];
         if(!size||count>512)continue;const length=count*size,start=length<=4?entry+8:base+u32(entry+8);bounds(start,length);
-        if((tag===0x8769||tag===0x8825)&&type===4&&count===1){read(u32(start),tag===0x8825?gps:target,depth+1);continue;}
+        if(tag===0x8769&&type===4&&count===1){read(u32(start),target,depth+1);continue;}
         if(type===2){target.set(tag,new TextDecoder('utf-8').decode(bytes.subarray(start,start+length)).replace(/[\u0000-\u001f]/g,' ').trim());continue;}
         if(type===7)continue;const values:number[]=[];
         for(let n=0;n<count;n++){const pos=start+n*size;let value:number;
@@ -46,10 +46,6 @@ export function imageExif(input:Uint8Array):ImageInfoField[]{
     add('曝光时间',exposure===undefined?undefined:reciprocal?`1/${Math.round(inverse)} s`:`${Number(exposure.toPrecision(8))} s`);
     add('光圈',aperture===undefined?undefined:`f/${Number(aperture.toFixed(2))}`);add('ISO',number(0x8827));add('焦距',focal===undefined?undefined:`${Number(focal.toFixed(2))} mm`);
     const orientations=['','正常','水平镜像','旋转 180°','垂直镜像','转置','旋转 90°','横向转置','旋转 270°'];add('EXIF 方向',orientations[number(0x112)??0]||undefined);
-    add('软件',string(0x131));add('作者',string(0x13b));add('版权',string(0x8298));
-    const coordinate=(tag:number,ref:number)=>{const value=gps.get(tag),direction=gps.get(ref);if(!Array.isArray(value)||value.length!==3||!value.every(Number.isFinite)||typeof direction!=='string')return;return (value[0]+value[1]/60+value[2]/3600)*(/[SW]/.test(direction)?-1:1);};
-    const latitude=coordinate(2,1),longitude=coordinate(4,3);
-    if(latitude!==undefined&&longitude!==undefined&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180)add('GPS',`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
     return fields;
   }catch{return [];}
 }

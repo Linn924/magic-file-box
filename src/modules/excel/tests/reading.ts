@@ -156,6 +156,13 @@ export async function checkReading(c: Parameters<Suite>[0]) {
     );
     await c.click(win, '.search-close');
     await c.click(win, '.sheets button', "O'Brien");
+    await c.evaluate(win, `(()=>{ document.querySelector('td[data-address=A1]').click(); document.querySelector('td[data-address=B3]').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true})); })()`);
+    await c.click(win, '.excel-filter-toggle');
+    await c.check(win, 'selected range replaces manual address entry', "document.querySelector('.excel-filter small')?.textContent.includes('A1:B3')&&!document.querySelector('[aria-label=筛选范围]')");
+    await c.click(win, '.excel-filter input[value="two"]');
+    await c.click(win, '.excel-filter button[type=submit]');
+    await c.check(win, 'selection excludes only rows inside its bounds', "!document.querySelector('td[data-address=A3]')&&!!document.querySelector('td[data-address=A4]')&&!!document.querySelector('td[data-address=A6]')");
+    await c.click(win, '.excel-filter-reset');
     const filter = async (column: string, value: string) => {
       await c.click(win, '.excel-filter-toggle');
       await set('筛选列', column);

@@ -1,8 +1,7 @@
 import { ref, shallowRef, computed, watch, triggerRef, onScopeDispose, getCurrentScope, type Ref } from "vue";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { pageTextContent, canonicalPdfText, textCacheLimits } from "../core/textCache";
-import { findPdfMatches, MAX_SEARCH_HITS, searchPattern, type SearchMode } from '../core/searchIndex';
-import { PatternSearch } from '../core/patternSearch';
+import { findPdfMatches, MAX_SEARCH_HITS } from '../core/searchIndex';
 import type {PdfSearchReader} from '../core/searchSession';
 
 export interface SearchHit {
@@ -21,7 +20,6 @@ export function usePdfSearch(pdf: Ref<PDFDocumentProxy | undefined>,openReader?:
   const error = ref("");
   const cache = new Map<number, string>();
   const caseSensitive=ref(false);
-  const mode=ref<SearchMode>('plain');
   const notice=ref('');
   let cacheBytes=0;
   let controller = new AbortController();
@@ -63,13 +61,11 @@ export function usePdfSearch(pdf: Ref<PDFDocumentProxy | undefined>,openReader?:
     const doc = pdf.value;
     if (!q || !doc) return;
     searching.value = true;
-    const options={caseSensitive:caseSensitive.value,mode:mode.value};
-    const patterns=new PatternSearch();
+    const options={caseSensitive:caseSensitive.value};
     let characters=0;
     let reader:PdfSearchReader|undefined;
     const found: SearchHit[] = [];
     try {
-      if(options.mode!=='plain')new RegExp(searchPattern(q,options.mode),options.caseSensitive?'gu':'giu');
       if(openReader)reader=await openReader(signal);
 
       let lastPublish = performance.now(),published=0;
@@ -78,7 +74,7 @@ export function usePdfSearch(pdf: Ref<PDFDocumentProxy | undefined>,openReader?:
         const text = await pageText(n,signal,reader);
         if (rev !== searchRevision) return;
         characters+=text.trim().length;
-        const matches=options.mode==='plain'?findPdfMatches(text,q,options,MAX_SEARCH_HITS-found.length):await patterns.matches(text,q,options,MAX_SEARCH_HITS-found.length,signal);
+        const matches=findPdfMatches(text,q,options,MAX_SEARCH_HITS-found.length);
         if(rev!==searchRevision)return;
         for(const match of matches)found.push({page:n,...match});
         if(found.length!==published &&
@@ -98,7 +94,6 @@ export function usePdfSearch(pdf: Ref<PDFDocumentProxy | undefined>,openReader?:
       if (rev === searchRevision&&!signal.aborted)
         error.value = `搜索未完成，已保留 ${found.length} 处结果，可继续正常阅读。${e instanceof Error ? e.message : String(e)}`;
     } finally {
-      patterns.close();
       try{await reader?.close();}catch{/* A failed parser's teardown must not discard results. */}
       if (rev === searchRevision) {hits.value=found;triggerRef(hits);if(found.length&&active.value<0)active.value=0;searching.value = false;}
     }
@@ -125,7 +120,7 @@ export function usePdfSearch(pdf: Ref<PDFDocumentProxy | undefined>,openReader?:
   watch(pdf, () => { clear(); cache.clear();cacheBytes=0; });
   if (getCurrentScope()) onScopeDispose(() => { clear(); cache.clear();cacheBytes=0; });
   return {
-    query,caseSensitive,mode,notice,
+    query,caseSensitive,notice,
     searching,
     hits,
     count:computed(()=>hits.value.length),

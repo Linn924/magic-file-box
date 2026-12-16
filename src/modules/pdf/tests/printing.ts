@@ -168,13 +168,13 @@ const suite: Suite = async (c) => {
     await c.pause(120);
   }
   try {
-    c.program.updateSettings({ printEntry: "current", multiFileMode: "windows" });
+    c.program.updateSettings({ multiFileMode: "windows" });
     const preview = await c.open("document.pdf");
     await c.click(preview, ".pdf-print-button");
     const win = await waitPrintPanel();
     await c.check(
       win,
-      "printEntry current opens single-file layout directly without batch chrome",
+      "printing opens single-file layout directly without batch chrome",
       "!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.print-batch-sidebar')&&!document.querySelector('.capability-chips')&&!document.querySelector('.tray-chip')&&!document.querySelector('.toggle-print-options')",
     );
     if (!win || win.isModal() || !win.isResizable())
@@ -567,18 +567,16 @@ const suite: Suite = async (c) => {
       sb = win.getBounds();
     if (pb.x + pb.width > sb.x + 2)
       throw Error("Side-by-side windows overlap " + JSON.stringify({ pb, sb }));
-    c.program.updateSettings({ printEntry: "current" });
     await c.click(preview, ".preview-tab .pdf-print-button");
     await c.check(
       win,
       "reopening same tab retains one entry",
       "document.querySelectorAll('.print-files li').length===15",
     );
-    c.program.updateSettings({ printEntry: "all" });
     await c.click(preview, ".preview-tab .pdf-print-button");
     await c.check(
       win,
-      "printEntry all adds missing PDF tabs by id dedupe",
+      "repeated print requests deduplicate existing tabs",
       "document.querySelectorAll('.print-files li').length>=15",
     );
     c.close(preview);
@@ -661,7 +659,7 @@ const suite: Suite = async (c) => {
     );
     c.close(imgPanel);
     c.close(img);
-    c.program.updateSettings({ multiFileMode: "tabs", printEntry: "all" });
+    c.program.updateSettings({ multiFileMode: "tabs" });
     const multi = await c.program.openPaths([
       c.fixture("document.pdf"),
       c.fixture("document.pdf"),
@@ -677,30 +675,18 @@ const suite: Suite = async (c) => {
     const panelAll = BrowserWindow.getAllWindows().find((w) =>
       w.webContents.getURL().includes("print-panel=1"),
     );
-    if (!panelAll) throw Error("printEntry all did not open panel");
+    if (!panelAll) throw Error("No print panel");
+    await c.check(panelAll,'only the current tab enters the queue', "!!document.querySelector('.add-window-files')&&!document.querySelector('.print-batch-sidebar')");
+    await c.click(panelAll,'.add-window-files');
     await c.check(
       panelAll,
-      "printEntry all lists every open PDF tab",
+      "add window files includes each printable tab",
       "document.querySelectorAll('.print-files li').length===2",
     );
     c.close(panelAll);
     c.close(multi[0]);
     await c.pause(400);
-    c.program.updateSettings({ printEntry: "none" });
-    const noneWin = await c.open("document.pdf");
-    await c.pause(300);
-    await c.click(noneWin, ".pdf-print-button");
-    await c.pause(400);
-    const panelNone = await waitPrintPanel();
-    await c.check(
-      panelNone,
-      "printEntry none opens without auto-adding files",
-      "document.querySelectorAll('.print-files li').length===0",
-    );
-    c.close(panelNone);
-    c.close(noneWin);
     await closePrintPanels();
-    c.program.updateSettings({ printEntry: "current" });
     longFixture(c.fixture("print-budget.pdf"));
     const budgetPreview = await c.open("print-budget.pdf");
     await c.click(budgetPreview, ".pdf-print-button");
@@ -862,7 +848,6 @@ const suite: Suite = async (c) => {
     )
       throw Error("Idle print worker was not released");
     c.pass("duplicate ready does not resubmit; idle print worker released");
-    c.program.updateSettings({ printEntry: "all" });
   } finally {
     app.removeListener("web-contents-created", intercept);
     printTestDriver.reset();

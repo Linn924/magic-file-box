@@ -33,9 +33,10 @@ const suite: Suite = async (c) => {
   await c.check(c.home, "Ctrl+, opens settings", "!!document.querySelector('.settings-panel')");
   await c.click(c.home, 'button[aria-label="关闭设置"]');
   await c.click(c.home, ".settings-button");
-  await c.check(c.home, 'open-home default is ask', "document.querySelector('#open-home-action')?.value==='ask'");
-  await c.evaluate(c.home, "(()=>{const s=document.querySelector('#open-home-action');s.value='keep';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
-  await c.check(c.home, 'open-home setting saves via UI', "document.querySelector('#open-home-action')?.value==='keep'");
+  await c.check(c.home,'open-home defaults to keeping the home visible',"document.querySelector('#open-home-action')?.checked===false");
+  await c.click(c.home,'#open-home-action');
+  await c.check(c.home,'hide after opening saves via UI',"document.querySelector('#open-home-action').checked");
+  await c.click(c.home,'#open-home-action');
   await checkStartupTheme(c);
   let shownBeforePaint = false;
   const created = (_event: Electron.Event, win: BrowserWindow) => {
@@ -81,68 +82,41 @@ const suite: Suite = async (c) => {
   await c.click(c.home, 'button[aria-label="关闭设置"]');
   const originalMessageBox = dialog.showMessageBox;
   const originalOpenDialog = dialog.showOpenDialog;
-  let openPrompts = 0;
-  let answer = {response:1,checkboxChecked:false};
-  dialog.showMessageBox = (async (...args:unknown[]) => {
-    const options = args.at(-1) as Electron.MessageBoxOptions;
-    if(options.title!=='打开文件后的主页')throw Error('Unexpected open-home dialog');
-    if(options.cancelId!==1||options.checkboxChecked!==false)throw Error('Open-home must default to keeping home without remembering');
-    openPrompts++;
-    return answer;
-  }) as typeof dialog.showMessageBox;
+  let openPrompts=0;
+  dialog.showMessageBox=(async()=>{openPrompts++;return {response:1,checkboxChecked:false};}) as typeof dialog.showMessageBox;
   try {
-    c.program.updateSettings({openHomeAction:'ask'});
-    const first=await c.open('text.txt');c.close(first);
-    const second=await c.open('data.json');c.close(second);
-    if(openPrompts!==2||!c.home.isVisible()||c.program.settings.get().openHomeAction!=='ask')throw Error('Each visible-home open must ask without saving an unchecked choice');
-    answer={response:0,checkboxChecked:false};
+    const keep=await c.open('text.txt'); c.close(keep);
+    if(!c.home.isVisible()||openPrompts)throw Error('Keep must leave the home visible without prompts');
+    c.program.updateSettings({openHomeAction:'tray'});
     const hidden=await c.open('text.txt');
-    if(c.home.isVisible()||!hidden.isVisible()||c.program.settings.get().openHomeAction!=='ask')throw Error('Open-home hide must preserve preview and ask preference');
-    const count=openPrompts;
-    const hiddenAgain=await c.open('data.json');c.close(hiddenAgain);
-    if(openPrompts!==count)throw Error('Hidden home must not prompt');
-    c.close(hidden);c.home.showInactive();
-    answer={response:1,checkboxChecked:true};
-    const keep=await c.open('text.txt');c.close(keep);
-    const savedCount=openPrompts;
-    const keepAgain=await c.open('text.txt');c.close(keepAgain);
-    if(openPrompts!==savedCount||!c.home.isVisible()||c.program.settings.get().openHomeAction!=='keep')throw Error('Remembered keep must suppress prompts');
-    c.program.updateSettings({openHomeAction:'ask'});
-    answer={response:0,checkboxChecked:true};
-    const tray=await c.open('text.txt');c.close(tray);
+    if(c.home.isVisible()||!hidden.isVisible()||openPrompts)throw Error('Only the home should hide');
+    const second=await c.open('data.json');c.close(second);c.close(hidden);
+    if(openPrompts||new SettingsStore(path.join(app.getPath('userData'),'preferences.json')).get().openHomeAction!=='tray')throw Error('Tray preference must persist without a prompt');
     c.home.showInactive();
-    const beforeTray=openPrompts;
-    const trayAgain=await c.open('text.txt');
-    if(openPrompts!==beforeTray||c.home.isVisible()||!trayAgain.isVisible()||c.program.settings.get().closeAction!=='ask'||new SettingsStore(path.join(app.getPath('userData'),'preferences.json')).get().openHomeAction!=='tray')throw Error('Remembered tray must persist independently of home-close preference');
-    c.close(trayAgain);c.home.showInactive();
-    c.program.updateSettings({openHomeAction:'ask'});
     const beforeCancel=openPrompts;
     if((await c.program.openPaths([])).length)throw Error('Empty open');
     const missing = await c.program.openPath(c.fixture('missing-file.txt'));c.close(missing);
     dialog.showOpenDialog=(async()=>({canceled:true,filePaths:[]})) as typeof dialog.showOpenDialog;
     await c.evaluate(c.home,'window.localPreview.select()');
     if(openPrompts!==beforeCancel||!c.home.isVisible())throw Error('Canceled/failed opens must not hide or ask');
-    c.program.updateSettings({multiFileMode:'ask'});
-    dialog.showMessageBox=(async(...args:unknown[])=>{if((args.at(-1) as Electron.MessageBoxOptions).title!=='打开多个文件')throw Error('Canceled batch asked about home');return {response:2,checkboxChecked:false};}) as typeof dialog.showMessageBox;
-    if((await c.program.openPaths([c.fixture('text.txt'),c.fixture('data.json')])).length||!c.home.isVisible())throw Error('Canceled multi-file open must preserve home');
     c.program.updateSettings({openHomeAction:'keep'});
     const addTarget=await c.open('text.txt');
-    c.program.updateSettings({openHomeAction:'ask'});
-    dialog.showMessageBox=(async()=>{openPrompts++;return {response:0,checkboxChecked:false};}) as typeof dialog.showMessageBox;
+    c.program.updateSettings({openHomeAction:'tray'});
     dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[c.fixture('data.json')]})) as typeof dialog.showOpenDialog;
     await c.click(addTarget,'.tab-add-file');
     await c.check(addTarget,'adding a file also applies open-home preference',"document.querySelectorAll('.tab').length===2");
     if(c.home.isVisible()||!addTarget.isVisible())throw Error('Add-file must hide only home');
     c.close(addTarget);
     c.home.showInactive();
-    c.pass('open-home asks each time, preserves previews, remembers choices, skips hidden/failed/canceled opens');
+    if(openPrompts)throw Error('Opening a new tab must not prompt');
+    c.pass('open-home preserves previews, remembers preferences and skips canceled/failed opens');
   } finally {
     dialog.showMessageBox=originalMessageBox;
     dialog.showOpenDialog=originalOpenDialog;
     c.program.updateSettings({openHomeAction:'keep'});
     c.home.showInactive();
   }
-  c.program.updateSettings({ theme: "light", multiFileMode: "ask" });
+  c.program.updateSettings({ theme: "light", multiFileMode: "tabs" });
   const real = dialog.showMessageBox;
   let prompts = 0;
   dialog.showMessageBox = (async () => {
@@ -158,7 +132,7 @@ const suite: Suite = async (c) => {
     "document.querySelectorAll('.tab').length===2",
   );
   await c.check(tabs, "preview only contains file viewing controls", "!document.querySelector('.welcome')&&!!document.querySelector('.preview-tab')");
-  if (prompts !== 1 || c.program.settings.get().multiFileMode !== "tabs")
+  if (prompts !== 0 || c.program.settings.get().multiFileMode !== "tabs")
     throw Error("Multi-file preference not saved");
   await c.click(tabs, ".tab .tab-name", "data.json");
   await c.check(
@@ -245,7 +219,7 @@ const suite: Suite = async (c) => {
     c.fixture("text.txt"),
     c.fixture("data.json"),
   ]);
-  if (prompts !== 1 || again.length !== 1)
+  if (prompts !== 0 || again.length !== 1)
     throw Error("Repeated multi-file prompt");
   c.close(again[0]);
   c.pass("multi-file choice remembered");
@@ -319,24 +293,10 @@ const suite: Suite = async (c) => {
   await c.check(fitTarget, 'transfer retains page fit mode', `document.querySelector('[data-file-id="${fitId}"] [aria-label=页面适配]')?.value==='width'`);
   c.close(fitTarget);
   const retained=await c.open('text.txt'),retainedOther=await c.open('data.json');
-  c.program.updateSettings({ closeAction: "ask" });
-  dialog.showMessageBox=(async()=>{prompts++;return {response:2,checkboxChecked:false};}) as typeof dialog.showMessageBox;
+  c.program.updateSettings({ closeAction: "tray" });
   c.home.close();await c.pause(150);
-  if(!c.home.isVisible()||!retained.isVisible()||!retainedOther.isVisible()||c.program.settings.get().closeAction!=='ask')throw Error('Canceling home close must preserve all windows and the unconfigured setting');
-  c.pass('unconfigured home close cancel preserves previews');
-  dialog.showMessageBox=(async()=>{prompts++;return {response:1,checkboxChecked:false};}) as typeof dialog.showMessageBox;
-  c.home.close();await c.pause(150);
-  if(c.home.isVisible()||!retained.isVisible()||!retainedOther.isVisible()||retained.isDestroyed()||retainedOther.isDestroyed()||c.program.settings.get().closeAction!=='ask')throw Error('Home-only tray hide must preserve preview visibility without saving an unchecked choice');
-  await c.check(retained,'preview remains usable after hiding an unconfigured home',"document.querySelector('.line-body')?.textContent.length>0");
-  c.home.showInactive();
-  dialog.showMessageBox = (async () => {
-    prompts++;
-    return { response: 1, checkboxChecked: true };
-  }) as typeof dialog.showMessageBox;
-  c.home.close();
-  await c.pause(300);
-  if (c.home.isVisible() || c.program.settings.get().closeAction !== "tray")
-    throw Error("Tray close preference");
+  if(c.home.isVisible()||!retained.isVisible()||!retainedOther.isVisible()||prompts)throw Error('Hiding home must preserve previews without prompting');
+  await c.check(retained,'preview remains usable after hiding home',"document.querySelector('.line-body')?.textContent.length>0");
   const promptCount = prompts;
   c.home.showInactive();
   c.home.close();

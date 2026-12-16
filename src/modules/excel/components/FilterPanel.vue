@@ -8,33 +8,28 @@ const props = defineProps<{
   fileId: string;
   sheet: string;
   bounds: XLSX.Range;
+  selection?: XLSX.Range;
   current?: SheetFilter;
   displayText: (address: string) => string;
 }>();
 const emit = defineEmits<{ apply: [filter?: SheetFilter] }>();
 const open = defineModel<boolean>('open', { required: true });
-const address = ref(''),
-  column = ref(0),
-  query = ref('');
+const column = ref(0), query = ref('');
 const selected = ref(new Set<string>());
 const range = computed(() => {
-  const text = address.value.trim().toUpperCase();
-  if (!/^[A-Z]{1,3}[1-9]\d{0,6}:[A-Z]{1,3}[1-9]\d{0,6}$/.test(text)) return;
-  const area = XLSX.utils.decode_range(text);
-  const { s, e } = area;
-  if (s.r >= e.r || s.c > e.c || e.r > props.bounds.e.r || e.c > props.bounds.e.c) return;
-  return area;
+  if (props.current) return XLSX.utils.decode_range(props.current.range);
+  const area = props.selection;
+  return area && area.s.r < area.e.r ? area : props.bounds;
 });
 const columns = computed(() => {
-  if (!open.value || !range.value) return [];
+  if (!open.value) return [];
   const { s, e } = range.value;
   return Array.from({ length: e.c - s.c + 1 }, (_, i) => s.c + i);
 });
 watch(
-  [open, () => props.current, () => props.sheet],
+  [open, range, () => props.sheet],
   () => {
-    address.value = props.current?.range ?? XLSX.utils.encode_range(props.bounds);
-    column.value = props.current?.columns[0]?.column ?? props.bounds.s.c;
+    column.value = props.current?.columns[0]?.column ?? props.selection?.s.c ?? range.value.s.c;
     query.value = '';
   },
   { immediate: true },
@@ -46,9 +41,8 @@ const options = computed(() => {
   const groups = new Map<string, number[]>();
   const area = range.value;
   if (!open.value) return { groups };
-  if (!area) return { error: '请输入表内范围，至少包含标题行和一行数据。', groups };
   if ((area.e.r - area.s.r + 1) * (area.e.c - area.s.c + 1) > 20000)
-    return { error: '筛选范围最多 20000 格，请缩小范围。', groups };
+    return { error: '选区最多 20000 格。请用 Shift 点击选择含标题的较小区域。', groups };
   for (let r = area.s.r + 1; r <= area.e.r; r++) {
     const text = props.displayText(XLSX.utils.encode_cell({ r, c: column.value }));
     if (!groups.has(text)) groups.set(text, []);
@@ -67,7 +61,7 @@ watch([choices, () => props.current], () => {
   query.value = '';
 });
 function apply() {
-  if (!range.value || options.value.error) return;
+  if (options.value.error) return;
   const excluded = choices.value
     .filter((value) => !selected.value.has(value))
     .flatMap((value) => options.value.groups.get(value)!);
@@ -91,14 +85,12 @@ function apply() {
     close-label="关闭筛选"
   >
     <form class="excel-filter" @submit.prevent="apply">
-      <label
-        >范围<input v-model="address" aria-label="筛选范围" placeholder="如 A1:D50" :readonly="!!current"
-      /></label>
-      <small>首行作为标题。多列条件同时生效，清除筛选后可更换范围。</small>
+      <small>{{ XLSX.utils.encode_range(range) }} · 首行保留为标题</small>
+      <small v-if="!current && !selection">按住 Shift 点击另一格，可限定筛选范围。</small>
       <label
         >筛选列<select v-model="column" aria-label="筛选列">
           <option v-for="c in columns" :key="c" :value="c">
-            {{ XLSX.utils.encode_col(c) }}
+            {{ XLSX.utils.encode_col(c) }} · {{ displayText(XLSX.utils.encode_cell({r:range.s.r,c})).slice(0,32) || '空标题' }}
             {{ current?.columns.some((item) => item.column === c) ? '（已筛选）' : '' }}
           </option>
         </select></label

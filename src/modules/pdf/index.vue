@@ -15,16 +15,11 @@ import {resolvePdfDestination} from './core/destination';
 import {usePreviewNotice} from '@/composables/usePreviewNotice';
 import {createPdfSearchReader} from './core/searchSession';
 const props = defineProps<PreviewProps>();
-const presentation=ref(false);
 const navOpen = ref(false);
-let priorFullscreen=false;
-let fullscreenCleanup:(()=>void)|undefined;
-let readingRestore:ReturnType<typeof setTimeout>|undefined;
-let readingInteraction=0;
 let searchNavigation:SearchHit|undefined;
-function cancelReadingRestore(){readingInteraction++;clearTimeout(readingRestore);searchNavigation=undefined;}
-function readingJump(page:number){cancelReadingRestore();jump(page);}
-function selectReadingPage(index:number){cancelReadingRestore();focusPage(index);}
+function cancelSearchNavigation(){searchNavigation=undefined;}
+function readingJump(page:number){cancelSearchNavigation();jump(page);}
+function selectReadingPage(index:number){cancelSearchNavigation();focusPage(index);}
 const emit = defineEmits<{
   ready: [];
   error: [message: string];
@@ -50,7 +45,7 @@ const {
   textGeometry,
   setRotate,
   allowPrint,
-} = usePreview(props, emit,(allowed,password)=>publishPrintPermission?.(allowed,password),presentation,navOpen);
+} = usePreview(props, emit,(allowed,password)=>publishPrintPermission?.(allowed,password),navOpen);
 usePreviewNotice('pdf-print-permission',()=>allowPrint.value?'':'此文档不允许打印');
 const search = usePdfSearch(pdf,signal=>createPdfSearchReader(props.file,signal));
 const publishPrintPermission=inject<(allowed:boolean,password?:string)=>void>('pdf:set-print-permission');
@@ -58,7 +53,7 @@ watch(allowPrint,value=>publishPrintPermission?.(value),{immediate:true});
 const searchOpen = ref(false);
 watch(searchOpen, open => { if (!open) search.clear(); });
 const passwordInput = ref("");
-const {panning}=usePan(scroll,computed(()=>!presentation.value));
+const {panning}=usePan(scroll);
 let textGeometryRevision = 0;
 let textController=new AbortController();
 let textFrame=0;
@@ -318,56 +313,28 @@ watch(textGeometry, () => {
   textGeometryRevision++;
   scheduleText();
 });
-const activePdf=()=>presentation.value||!!scroll.value?.closest<HTMLElement>('.preview-tab')&&getComputedStyle(scroll.value.closest<HTMLElement>('.preview-tab')!).display!=='none';
+const activePdf=()=>!!scroll.value?.closest<HTMLElement>('.preview-tab')&&getComputedStyle(scroll.value.closest<HTMLElement>('.preview-tab')!).display!=='none';
 const editable=(target:EventTarget|null)=>target instanceof HTMLElement&&!!target.closest('input,textarea,select,[contenteditable="true"]');
-async function togglePresentation(value=!presentation.value,restore=true){
-  if(value===presentation.value)return;
-  clearTimeout(readingRestore);
-  const leavingPage=current.value,interaction=readingInteraction;
-  if(value){priorFullscreen=document.documentElement.classList.contains('immersive');searchOpen.value=false;presentation.value=true;document.documentElement.classList.add('pdf-presentation-active');
-    try{await window.localPreview.setFullscreen(true);}catch{presentation.value=false;document.documentElement.classList.remove('pdf-presentation-active');}
-  } else {presentation.value=false;document.documentElement.classList.remove('pdf-presentation-active');if(restore)await window.localPreview.setFullscreen(priorFullscreen);}
-  await nextTick();scroll.value?.focus();
-  if(!value){
-    jump(leavingPage);
-    // The shared fullscreen container restores raw scroll after 150ms. Reapply
-    // the physical page once it settles, unless the reader has since interacted.
-    readingRestore=setTimeout(()=>{if(!textDisposed&&!presentation.value&&interaction===readingInteraction)jump(leavingPage);},220);
-  }
-}
 function onKeydown(event:KeyboardEvent){
   if(!activePdf()||editable(event.target)||event.altKey||event.metaKey)return;
-  cancelReadingRestore();
+  cancelSearchNavigation();
   if(event.target instanceof HTMLElement&&event.target.closest('.pdf-scroll')&&['ArrowDown','ArrowUp','ArrowLeft','ArrowRight',' '].includes(event.key))cancelDestination();
-  if(event.ctrlKey&&event.shiftKey&&event.key.toLowerCase()==='p'){event.preventDefault();event.stopImmediatePropagation();void togglePresentation();return;}
-  if(presentation.value){
-    if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();void togglePresentation(false);}
-    else if(['ArrowRight','ArrowDown','PageDown',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();jump(current.value+1);}
-    else if(['ArrowLeft','ArrowUp','PageUp'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();jump(current.value-1);}
-    else if(event.ctrlKey&&['Tab','f','p'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();}
-  }
   let handled=true;
   if(event.key==='Home')jump(1);
   else if(event.key==='End')jump(pages.value.length);
-  else if(!presentation.value&&event.key==='PageDown')jump(current.value+1);
-  else if(!presentation.value&&event.key==='PageUp')jump(current.value-1);
-  else if(!presentation.value&&event.ctrlKey&&['=','+','-','0'].includes(event.key))emit('update:zoom',event.key==='0'?100:Math.max(25,Math.min(400,props.zoom+(event.key==='-'?-10:10))));
+  else if(event.key==='PageDown')jump(current.value+1);
+  else if(event.key==='PageUp')jump(current.value-1);
+  else if(event.ctrlKey&&['=','+','-','0'].includes(event.key))emit('update:zoom',event.key==='0'?100:Math.max(25,Math.min(400,props.zoom+(event.key==='-'?-10:10))));
   else if(!event.ctrlKey&&event.key.toLowerCase()==='r')setRotate(((rotate.value+(event.shiftKey?270:90))%360) as 0|90|180|270);
   else handled=false;
   if(handled){event.preventDefault();event.stopPropagation();}
 }
 function onWheel(event:WheelEvent){
-  cancelReadingRestore();
+  cancelSearchNavigation();
   if(!event.ctrlKey&&(event.deltaY!==0||event.deltaX!==0))releasePageFocus();
-  if(presentation.value){event.preventDefault();return;}
   if(!event.ctrlKey||event.deltaY===0)return;
   event.preventDefault();emit('update:zoom',Math.max(25,Math.min(400,props.zoom+(event.deltaY<0?10:-10))));
 }
-function presentationClick(event:MouseEvent){
-  if(!presentation.value||event.button!==0)return;
-  event.preventDefault();jump(current.value+1);
-}
-function presentationBack(event:MouseEvent){if(presentation.value){event.preventDefault();jump(current.value-1);}}
 function handleOpenSearch(e: Event) {
   if ((e as CustomEvent<string>).detail !== props.file.id) return;
   searchOpen.value = true;
@@ -376,19 +343,16 @@ function handleOpenSearch(e: Event) {
 onMounted(() => {
   window.addEventListener("pdf:open-search", handleOpenSearch);
   window.addEventListener('keydown',onKeydown,true);
-  fullscreenCleanup=window.localPreview.onFullscreen(value=>{if(!value&&presentation.value)void togglePresentation(false,false);});
 });
 onBeforeUnmount(() => {
-  clearTimeout(readingRestore);
-  fullscreenCleanup?.();window.removeEventListener('keydown',onKeydown,true);
-  if(presentation.value){document.documentElement.classList.remove('pdf-presentation-active');void window.localPreview.setFullscreen(priorFullscreen);}
+  window.removeEventListener('keydown',onKeydown,true);
   textDisposed=true;textGeometryRevision++;textController.abort();cancelAnimationFrame(textFrame);
   measureCanvas.width=0;measureCanvas.height=0;
   window.removeEventListener("pdf:open-search", handleOpenSearch);
 });
 </script>
 <template>
-  <section class="pdf-pane" :class="{'pdf-presentation':presentation}" :aria-label="presentation?'PDF 演示模式（Esc 退出）':'PDF 预览'">
+  <section class="pdf-pane" aria-label="PDF 预览">
     <Teleport
       :to="`[data-file-id='${props.file.id}'] .module-tools`"
       defer
@@ -406,9 +370,7 @@ onBeforeUnmount(() => {
           :error="search.error.value"
           :notice="search.notice.value"
           :case-sensitive="search.caseSensitive.value"
-          :mode="search.mode.value"
           @update:case-sensitive="v=>{search.caseSensitive.value=v;void runSearch()}"
-          @update:mode="v=>{search.mode.value=v;void runSearch()}"
           @update:query="(v) => (search.query.value = v)"
           @search="runSearch"
           @next="search.next()"
@@ -416,7 +378,7 @@ onBeforeUnmount(() => {
           @clear="search.clear()"
         />
         </span>
-        <span class="preview-tool-group" data-pdf-group="view"><ToolButton class="pdf-rotate" icon="rotate" :title="'临时旋转（当前 '+rotate+'°）'" @click="cycleRotate" /><ToolButton class="pdf-present" icon="presentation" title="演示模式（Ctrl+Shift+P，Esc 退出）" @click="togglePresentation()" /></span>
+        <span class="preview-tool-group" data-pdf-group="view"><ToolButton class="pdf-rotate" icon="rotate" :title="'临时旋转（当前 '+rotate+'°）'" @click="cycleRotate" /></span>
       </span>
     </Teleport>
     <form
@@ -438,12 +400,12 @@ onBeforeUnmount(() => {
     </form>
     <div v-else class="pdf-body">
       <PdfNav
-        v-if="navOpen && pdf && !presentation"
+        v-if="navOpen && pdf"
         :pdf="pdf"
         :current="current"
         :position="readingPosition"
         @jump="readingJump"
-        @destination="target=>{cancelReadingRestore();void jumpDestination(target)}"
+        @destination="target=>{cancelSearchNavigation();void jumpDestination(target)}"
       />
       <div
         ref="scroll"
@@ -452,10 +414,8 @@ onBeforeUnmount(() => {
         :class="{'is-panning':panning}"
         tabindex="0"
         @scroll.passive="sync"
-        @pointerdown="cancelDestination();cancelReadingRestore()"
+        @pointerdown="cancelDestination();cancelSearchNavigation()"
         @wheel="onWheel"
-        @click="presentationClick"
-        @contextmenu="presentationBack"
       >
         <div v-if="padTop > 0" class="pdf-virtual-pad" :style="{ height: padTop + 'px' }" aria-hidden="true"></div>
         <div v-for="row in visibleRows" :key="row.pages.join('-')" class="pdf-row" role="group" :aria-label="row.pages.map(i=>'第 '+(i+1)+' 页').join('、')" :data-pages="row.pages.map(i=>i+1).join(',')" :style="rowDimensions(row)">

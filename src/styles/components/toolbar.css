@@ -33,4 +33,3 @@
 .query-results>span:first-child{flex:1 1 auto;min-width:0;margin-right:auto;overflow:hidden;text-overflow:ellipsis}
 .query-options select{flex:1 1 120px;min-width:100px;max-width:none;height:28px;padding:0 5px;background-color:var(--field-bg);color:var(--field-text);border:1px solid var(--field-border);border-radius:4px}
 .query-error,.query-notice{display:block;width:100%;margin-top:0;font-size:12px;overflow-wrap:anywhere}.query-error{color:var(--danger)}.query-notice{color:var(--muted)}
-.pdf-presentation-active .floating-tools{display:none!important}

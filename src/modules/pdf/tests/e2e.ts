@@ -193,8 +193,8 @@ const suite: Suite = async (c) => {
     "thumbnail canvas has non-zero size after paint",
     `[...document.querySelectorAll('.thumb canvas')].some(c=>c.width>0&&c.height>0)`,
   );
-  await c.evaluate(searchWin,"(()=>{const s=document.querySelector('.thumb-size-select');s.value='272';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
-  await c.check(searchWin,'large thumbnail size changes sidebar and paint',"(()=>{const nav=document.querySelector('.pdf-nav'),canvas=document.querySelector('.thumb.thumb-painted canvas');return nav.getBoundingClientRect().width>=270&&canvas?.style.width==='216px'&&canvas.width>0})()");
+  await c.evaluate(searchWin,"(()=>{const handle=document.querySelector('.pdf-nav-resizer');for(let i=0;i<7;i++)handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}))})()");
+  await c.check(searchWin,'keyboard resizing changes sidebar and paint',"(()=>{const nav=document.querySelector('.pdf-nav'),canvas=document.querySelector('.thumb.thumb-painted canvas');return nav.getBoundingClientRect().width>=270&&parseFloat(canvas?.style.width||'0')>=216&&canvas.width>0})()");
   await dragAt(searchWin,'.pdf-nav-resizer','left',30,0);
   await c.check(searchWin,'dragging sidebar widens thumbnails',"(()=>{const nav=document.querySelector('.pdf-nav'),canvas=document.querySelector('.thumb.thumb-painted canvas');return nav.getBoundingClientRect().width>=295&&parseFloat(canvas?.style.width||'0')>=240})()");
   // Switch outline <-> thumbs several times: canvases must stay painted (no blank).

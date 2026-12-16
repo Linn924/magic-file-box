@@ -37,8 +37,6 @@ function writePrefs(profileDir: string, openHomeAction: 'keep' | 'tray' | 'ask')
         defaultZoom: 100,
         maximizePreview: false,
         checkUpdatesOnStart: false,
-        printEntry: 'all',
-        notificationDuration: 'always',
       },
       null,
       2,

@@ -12,15 +12,14 @@ export class PdfRowIndex {
   private pageRows:number[]=[];
   private index=new PageIndex([]);
   private available=0;
-  private allowPairs=true;
-  rebuild(boxes:PageBox[],available:number,allowPairs=true) {
-    this.boxes=boxes.map(box=>({...box}));this.available=Math.max(1,available);this.allowPairs=allowPairs;
+  rebuild(boxes:PageBox[],available:number) {
+    this.boxes=boxes.map(box=>({...box}));this.available=Math.max(1,available);
     this.paired=Array.from({length:Math.ceil(boxes.length/2)},(_,pair)=>this.shouldPair(pair,this.paired[pair]??false));
     this.reindex();
   }
   private shouldPair(pair:number,previous:boolean) {
     const a=this.boxes[pair*2],b=this.boxes[pair*2+1];
-    return !!a&&!!b&&this.allowPairs&&a.width+b.width+PDF_PAIR_GAP<=this.available-(previous?0:PDF_PAIR_MARGIN);
+    return !!a&&!!b&&a.width+b.width+PDF_PAIR_GAP<=this.available-(previous?0:PDF_PAIR_MARGIN);
   }
   private makeRow(pages:number[]):PdfRow {
     return {pages,width:pages.reduce((sum,page)=>sum+this.boxes[page].width,0)+(pages.length-1)*PDF_PAIR_GAP,height:Math.max(...pages.map(page=>this.boxes[page].height))};

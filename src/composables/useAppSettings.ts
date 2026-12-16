@@ -11,6 +11,7 @@ export function useAppSettings(error: Ref<string>) {
       ? media.matches ? 'dark' : 'light'
       : settings.value.theme;
     resolvedTheme.value = nextTheme;
+    document.documentElement.dataset.codePreset = settings.value.codePreset;
     document.documentElement.dataset.theme = nextTheme;
     document.documentElement.dataset.softPaper = settings.value.softDarkPaper ? 'true' : 'false';
   }

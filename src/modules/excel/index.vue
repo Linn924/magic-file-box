@@ -181,6 +181,7 @@ watch(sheetName, () => {
       :file-id="file.id"
       :sheet="sheetName"
       :bounds="range"
+      :selection="selection"
       :current="filter"
       :display-text="displayText"
       @apply="applyFilter"

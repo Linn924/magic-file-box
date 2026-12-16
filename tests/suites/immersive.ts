@@ -61,11 +61,6 @@ const suite = async (c:TestContext,pdfOnly=false) => {
   );
   await roundTrip(win,'PDF','width',125);
   await roundTrip(win,'PDF','page',150);
-  await choose(win,'original',137);
-  await c.click(win,'.pdf-present');
-  await c.check(win,'PDF presentation still uses a single fitted page',"!!document.querySelector('.pdf-presentation')&&document.querySelector('.pdf-scroll').dataset.layout==='single'&&document.querySelectorAll('.pdf-row .pdf-page').length===1&&document.querySelector('.pdf-page').getBoundingClientRect().height<=document.querySelector('.pdf-scroll').clientHeight");
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
-  await c.check(win,'leaving PDF presentation restores the selected reading mode and zoom',"!document.querySelector('.pdf-presentation')&&!document.documentElement.classList.contains('immersive')&&"+state('original',137));
   c.close(win);
   }
   if(pdfOnly)return;

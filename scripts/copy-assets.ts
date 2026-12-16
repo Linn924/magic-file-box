@@ -47,7 +47,6 @@ for (const name of [
   "dompurify",
   "marked",
   "shiki",
-  "css-tree",
   "yauzl",
   "saxes",
 ])

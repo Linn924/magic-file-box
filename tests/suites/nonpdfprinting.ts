@@ -10,13 +10,20 @@ const suite:Suite=async c=>{
     wc.getPrintersAsync=async()=>[{name:'nonpdf-test-printer',displayName:'模拟打印出口',isDefault:true,status:0,description:'test',options:{}}];
     wc.print=(_options,callback)=>{callback?.(false,'Unexpected system dialog in silent test');};
   };
-  app.on('web-contents-created',intercept);c.program.updateSettings({printEntry:'current'});
+  async function waitPrintPanel() {
+    for(let i=0; i<100; i++){
+      const panel=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL().includes('print-panel=1'));
+      if(panel) return panel;
+      await c.pause(50);
+    }
+    throw Error('Print window did not open');
+  }
+  app.on('web-contents-created',intercept);
   try{
     for(const [name,paper] of [['image.png','A5'],['document.docx','A4']] as const){
       const preview=await c.open(name);await c.click(preview,'.file-print-button');
-      let panel:BrowserWindow|undefined;
-      for(let i=0;i<40&&!panel;i++){panel=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL().includes('print-panel=1'));if(!panel)await c.pause(50);}
-      assert.ok(panel);await c.check(panel,name+' print options ready',"!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.print-batch-sidebar')");
+      const panel=await waitPrintPanel();
+      await c.check(panel,name+' print options ready',"!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.print-batch-sidebar')");
       await c.check(panel,name+' print settings omit the read-only PDF dimensions block',"!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.page-dims,.paper-dimensions,.page-size-list')");
       await c.evaluate(panel,`(()=>{const p=document.querySelector('[aria-label=打印纸张]');p.value='${paper}';p.dispatchEvent(new Event('change',{bubbles:true}))})()`);
       await c.check(panel,name+' renders without PDF.js or PDF errors', (paper==='A5'
@@ -37,6 +44,19 @@ const suite:Suite=async c=>{
       if(result.jobDir)assert.equal(existsSync(result.jobDir),false,'native print temp folder must be deleted');
       c.pass(name+' real print layout has correct '+paper+' dimensions & DEVMODE paperKind without a printer');c.close(panel);c.close(preview);
     }
-  }finally{app.removeListener('web-contents-created',intercept);printTestDriver.reset();c.program.updateSettings({printEntry:'all'});}
+    const [mixed] = await c.program.openPaths(['image.png','document.docx','document.pdf','text.txt','legacy.doc'].map(name => c.fixture(name)), 'tabs');
+    await c.check(mixed,'mixed tabs have a printable image', "!!document.querySelector('.file-print-button') && document.querySelectorAll('.tab').length===5");
+    await c.click(mixed,'.file-print-button');
+    const panel=await waitPrintPanel();
+    try {
+      await c.check(panel,'image starts a single-file queue with optional tab import',"!!document.querySelector('.add-window-files')&&!document.querySelector('.print-batch-sidebar')");
+      await c.evaluate(mixed,"[...document.querySelectorAll('.tab')].find(el=>el.textContent.includes('document.pdf')).querySelector('.tab-close').click()");
+      await c.check(mixed,'closed PDF leaves the preview', "document.querySelectorAll('.tab').length===4");
+      await c.click(panel,'.add-window-files');
+      await c.check(panel,'only open printable image and DOCX reach the mixed queue', "(()=>{const list=document.querySelector('.print-files');return list?.querySelectorAll('li').length===2&&list.textContent.includes('image.png')&&list.textContent.includes('document.docx')&&!document.querySelector('.add-window-files')})()");
+    } finally {
+      c.close(panel);c.close(mixed);
+    }
+  }finally{app.removeListener('web-contents-created',intercept);printTestDriver.reset();}
 };
 export default suite;

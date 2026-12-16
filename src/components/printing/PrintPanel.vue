@@ -116,8 +116,22 @@ async function scrollQueueToBottom() {
   }
 }
 
-async function receive() {
-  const incoming = await window.localPreview.printPanelFiles();
+const availableTabs = ref(0);
+async function addWindowFiles() {
+  try {
+    await receive(true);
+    error.value = '';
+  } catch (e) {
+    error.value = printError(e);
+  }
+}
+async function receive(includeTabs = false) {
+  const { files: incoming, available } = await window.localPreview.printPanelFiles(includeTabs);
+  if (unmounted) return;
+  availableTabs.value = available;
+  if (includeTabs && !incoming.length) {
+    queueNote.value = '原预览窗口中的文件已关闭或移走。';
+  }
   if (busy.value) pending.push(...incoming);
   else add(incoming);
 }
@@ -518,6 +532,8 @@ function handleApplyAll() {
       <header class="print-top">
         <h2>打印设置</h2>
         <div class="print-top-actions">
+          <button v-if="availableTabs" type="button" class="add-window-files icon-text-btn" :disabled="busy"
+            title="添加打开打印设置时同一窗口中的其他可打印文件" @click="addWindowFiles">添加其他标签</button>
           <button
             type="button"
             class="icon-text-btn"

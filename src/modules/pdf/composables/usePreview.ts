@@ -34,7 +34,7 @@ const OVERSCAN = 2;
 const SCROLL_PADDING = 26;
 const JUMP_TOP_MARGIN = Math.floor(PDF_ROW_GAP / 2);
 
-export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermission?:(allowed:boolean,password?:string)=>void,presentation=ref(false),trackReading=ref(false)) {
+export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermission?:(allowed:boolean,password?:string)=>void,trackReading=ref(false)) {
   const previewTask = usePreviewTask();
   GlobalWorkerOptions.workerSrc = workerUrl;
   const scroll = ref<HTMLElement>();
@@ -73,7 +73,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
   let generation = new AbortController();
   const positions = new PdfRowIndex();
   let lastGeometry='';
-  const geometryKey=()=>[presentation.value,props.zoom,props.fitMode,rotate.value,scroll.value?.clientWidth,props.fitMode==='page'?scroll.value?.clientHeight:0].join(':');
+  const geometryKey=()=>[props.zoom,props.fitMode,rotate.value,scroll.value?.clientWidth,props.fitMode==='page'?scroll.value?.clientHeight:0].join(':');
   const ownedCanvases = new Set<HTMLCanvasElement>();
   const rendered = new Map<number, HTMLCanvasElement>();
   const tasks = new Map<number, {task:RenderTask;canvas:HTMLCanvasElement}>();
@@ -96,13 +96,13 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
       height,
       (scroll.value?.clientWidth || 850) - 60,
       (scroll.value?.clientHeight || 700) - 48,
-      presentation.value?"page":props.fitMode || "original",
+      props.fitMode || "original",
       Math.min(
         Math.max(200, (scroll.value?.clientWidth || 850) - 60) / width,
         1.5,
       ),
     ) *
-      (presentation.value?100:props.zoom)) /
+      props.zoom) /
     100;
   function pageCss(index: number) {
     void layout.value;
@@ -119,7 +119,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
   const availableWidth=()=>Math.max(1,(scroll.value?.clientWidth||850)-2*SCROLL_PADDING);
   function offsetAt(page:number) { void layout.value;return positions.offsetForPage(page); }
   function rebuildPositions() {
-    positions.rebuild(pages.value.map((_,i)=>pageCss(i)),availableWidth(),!presentation.value);
+    positions.rebuild(pages.value.map((_,i)=>pageCss(i)),availableWidth());
     layout.value++;
   }
   function scrollTopForPage(page: number) {
@@ -131,7 +131,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     return {page,fraction:Math.max(0,Math.min(1,((scroll.value?.scrollTop||0)-scrollTopForPage(page))/Math.max(1,row?.height||1)))};
   }
   function rememberReading() {
-    if(!pages.value.length||presentation.value||!isVisible())return;
+    if(!pages.value.length||!isVisible())return;
     props.file.view??={zoom:props.zoom,scroll:[]};
     props.file.view.pdfReading={page:current.value,fraction:anchor().fraction};
   }
@@ -140,26 +140,24 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     current.value=Math.min(pages.value.length,value.page+1);
     navigationPage=current.value-1;
     const row=positions.rows[positions.rowForPage(current.value-1)];
-    root.scrollTop=presentation.value?0:scrollTopForPage(current.value-1)+value.fraction*(row?.height||0);
+    root.scrollTop=scrollTopForPage(current.value-1)+value.fraction*(row?.height||0);
     updateVirtualWindow();rememberReading();
   }
   const virtualStart = ref(0);
   const virtualEnd = ref(1);
-  const padTop = computed(() => {void layout.value;return presentation.value?0:positions.offset(virtualStart.value);});
+  const padTop = computed(() => {void layout.value;return positions.offset(virtualStart.value);});
   const padBottom = computed(() => {
     void layout.value;
-    return presentation.value?0:Math.max(0,positions.offset(positions.rows.length)-positions.offset(virtualEnd.value));
+    return Math.max(0,positions.offset(positions.rows.length)-positions.offset(virtualEnd.value));
   });
   const visibleRows=computed(()=>{
     void layout.value;
-    if(presentation.value){const page=current.value-1;return pages.value.length?[{pages:[page],...pageCss(page)}]:[];}
     return positions.rows.slice(virtualStart.value,virtualEnd.value);
   });
   const visiblePages=computed(()=>visibleRows.value.flatMap(row=>row.pages));
-  const pageLayout=computed(()=>{void layout.value;return presentation.value?'single':positions.mode;});
+  const pageLayout=computed(()=>{void layout.value;return positions.mode;});
   function rowDimensions(row:{width:number;height:number}) {return {width:row.width+'px',height:row.height+'px'};}
   function updateVirtualWindow() {
-    if (presentation.value)return;
     const root=scroll.value,n=positions.rows.length;
     if(root&&!isVisible())return;
     if(!root||!n){virtualStart.value=0;virtualEnd.value=Math.min(n,1);return;}
@@ -178,7 +176,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
   function releasePageFocus(){cancelDestination();navigationPage=undefined;}
   function focusPage(index:number) {
     cancelDestination();
-    if(!presentation.value&&index>=0&&index<pages.value.length){navigationPage=index;current.value=index+1;rememberReading();}
+    if(index>=0&&index<pages.value.length){navigationPage=index;current.value=index+1;rememberReading();}
   }
   function sync() {
     if (scrollFrame) return;
@@ -208,7 +206,6 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     const index = Math.max(0, Math.min(n, Math.floor(value) || 1) - 1);
     const root = scroll.value;
     if (!root || !n) return;
-    if(presentation.value){current.value=index+1;root.scrollTop=0;scheduleWarmup();return;}
     navigationPage=index;
     root.scrollTop = scrollTopForPage(index);
     current.value = index + 1;
@@ -241,7 +238,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
       }
       const original=page.getViewport({scale:1});
       await updateSizes([{index:target.page-1,width:original.width,height:original.height}]);if(!valid())return;
-      jump(target.page,true);await nextTick();if(!valid()||presentation.value)return;
+      jump(target.page,true);await nextTick();if(!valid())return;
       const element=root.querySelector<HTMLElement>(`.pdf-page[data-page="${target.page-1}"]`);if(!element)return;
       const viewport=page.getViewport({scale:1,rotation:(page.rotate+rotate.value)%360}),point=destinationPoint(target.dest,viewport),rect=element.getBoundingClientRect(),view=root.getBoundingClientRect();
       root.scrollTop+=rect.top-view.top+point[1]*rect.height/viewport.height-24;
@@ -583,8 +580,6 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit, publishPermis
     if (!disposed && pdf) observe();
   });
 
-  watch(current,async()=>{if(presentation.value){await nextTick();observe();}});
-  watch(presentation,async()=>{await refresh();await nextTick();jump(current.value);});
   onMounted(() => void bootstrap());
   watch(
     () => props.zoom,
