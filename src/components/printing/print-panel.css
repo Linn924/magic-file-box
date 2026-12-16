@@ -574,7 +574,6 @@ html[data-theme="dark"] .paper-hint.warn {
 .print-options input[type="number"]:enabled:focus,
 .batch-printer select:enabled:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
   outline: none;
 }
 
@@ -608,7 +607,6 @@ html[data-theme="dark"] .paper-hint.warn {
 
 .print-stepper:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .print-stepper:has(input:disabled) {

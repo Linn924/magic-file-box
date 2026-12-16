@@ -49,12 +49,29 @@ button:active:not(:disabled) {
   background: var(--active-bg);
 }
 
+button:focus,
 button:focus-visible,
+select:focus,
 select:focus-visible,
+input:focus,
 input:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+textarea:focus,
+textarea:focus-visible,
+a:focus,
+a:focus-visible,
+summary:focus,
+summary:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+[role="tab"]:focus,
+[role="tab"]:focus-visible,
+label:focus,
+label:focus-visible,
+[contenteditable]:focus,
+[contenteditable]:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible {
+  outline: none;
 }
 
 button:disabled {

@@ -35,6 +35,35 @@ const suite: Suite = async (c) => {
     const alpha = (x,y) => ctx.getImageData(x,y,1,1).data[3];
     return alpha(32,32)>245 && [[11,3],[53,3],[5,46],[58,46]].every(([x,y]) => alpha(x,y)<8);
   })()`);
+  await c.check(
+    c.home,
+    "home formats display 7 semantic categories and total count trigger",
+    "document.querySelectorAll('.formats .format-category').length===7 && [...document.querySelectorAll('.formats .format-category')].every(el=>!!(el.getAttribute('title')||el.dataset.tooltip)) && document.querySelector('.formats-all-btn')?.textContent?.includes('共 59 种')",
+  );
+  await c.click(c.home, ".formats-all-btn");
+  await c.check(
+    c.home,
+    "formats dialog opens with all 59 extensions and focuses search input without outline",
+    "document.querySelectorAll('.formats-dialog .formats-ext-chip').length===59 && document.activeElement===document.querySelector('.formats-search-input') && getComputedStyle(document.querySelector('.formats-search-input')).outlineStyle==='none'",
+  );
+  await c.evaluate(
+    c.home,
+    "(()=>{const input=document.querySelector('.formats-search-input');input.value='json';input.dispatchEvent(new Event('input',{bubbles:true}));})()",
+  );
+  await c.check(
+    c.home,
+    "formats dialog filters extensions by search query",
+    "(()=>{const chips=[...document.querySelectorAll('.formats-dialog .formats-ext-chip')].map(el=>el.textContent.trim());return chips.length<10 && chips.includes('.json') && chips.includes('.jsonc') && chips.includes('.json5');})()",
+  );
+  await c.evaluate(
+    c.home,
+    "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))",
+  );
+  await c.check(
+    c.home,
+    "Escape closes formats dialog, restores focus without outline and preserves clean home layout",
+    `!document.querySelector('.formats-backdrop') && document.activeElement===document.querySelector('.formats-all-btn') && getComputedStyle(document.querySelector('.formats-all-btn')).outlineStyle==='none' && ${cleanHome}`,
+  );
   await c.click(c.home, ".theme-toggle-button");
   await c.check(c.home, "home theme toggle switches to dark", "document.documentElement.dataset.theme==='dark'");
   await c.click(c.home, ".theme-toggle-button");

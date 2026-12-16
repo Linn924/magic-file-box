@@ -16,7 +16,7 @@ const suite:Suite=async c=>{
     await c.click(win,'.pdf-nav-toggle');
     await c.check(win,'PDF directory loads all original heading titles',"document.querySelectorAll('.outline-title').length===30");
     assert.deepEqual(await c.evaluate(win,"[...document.querySelectorAll('.outline-title')].map(el=>el.textContent)"),titles);
-    const layout=`(()=>{const host=document.querySelector('.pdf-outline'),buttons=[...host.querySelectorAll('.outline-item')];return buttons.length>0&&host.scrollWidth<=host.clientWidth+1&&buttons.every(button=>{const title=button.querySelector('.outline-title'),page=button.querySelector('.outline-page'),style=getComputedStyle(title),rect=button.getBoundingClientRect(),text=title.getBoundingClientRect(),number=page.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(title);return button.title===title.textContent&&style.whiteSpace==='nowrap'&&style.overflow==='hidden'&&style.textOverflow==='ellipsis'&&[...range.getClientRects()].every(line=>Math.abs(line.top-range.getClientRects()[0].top)<1)&&Math.abs(rect.height-28)<1&&text.right<=number.left&&number.right<=rect.right;})})()`;
+    const layout=`(()=>{const host=document.querySelector('.pdf-outline'),buttons=[...host.querySelectorAll('.outline-item')];return buttons.length>0&&host.scrollWidth<=host.clientWidth+1&&buttons.every(button=>{const title=button.querySelector('.outline-title'),page=button.querySelector('.outline-page'),style=getComputedStyle(title),rect=button.getBoundingClientRect(),text=title.getBoundingClientRect(),number=page.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(title);return (button.title||button.dataset.tooltip)===title.textContent&&style.whiteSpace==='nowrap'&&style.overflow==='hidden'&&style.textOverflow==='ellipsis'&&[...range.getClientRects()].every(line=>Math.abs(line.top-range.getClientRects()[0].top)<1)&&Math.abs(rect.height-28)<1&&text.right<=number.left&&number.right<=rect.right;})})()`;
     for(const theme of ['light','dark'] as const){
       c.program.updateSettings({theme});
       win.setSize(theme==='light'?1000:720,700);
@@ -34,7 +34,7 @@ const suite:Suite=async c=>{
         await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
         await c.check(win,'pointer leaves the previous directory entry before hovering',"!document.querySelector('.outline-item').matches(':hover')");
         await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});
-        await c.check(win,'hovered directory entry exposes its full original heading',`document.querySelector('.outline-item').matches(':hover')&&document.querySelector('.outline-item').title===${JSON.stringify(titles[0])}`).catch(async error=>{
+        await c.check(win,'hovered directory entry exposes its full original heading',`document.querySelector('.outline-item').matches(':hover')&&(document.querySelector('.outline-item').title||document.querySelector('.outline-item').dataset.tooltip)===${JSON.stringify(titles[0])}`).catch(async error=>{
           console.log('Outline hover',JSON.stringify(await c.evaluate(win,`({point:${JSON.stringify(point)},hovered:[...document.querySelectorAll(':hover')].map(el=>el.className),focused:document.hasFocus()})`)));
           await c.snapshot(win,'pdf-outline-hover-failure');throw error;
         });
@@ -42,7 +42,7 @@ const suite:Suite=async c=>{
       }
     }
     await c.evaluate(win,"(()=>{const input=document.querySelector('[aria-label=搜索目录]');input.value='末章';input.dispatchEvent(new Event('input',{bubbles:true}));})()");
-    await c.check(win,'directory filter preserves full Chinese heading and ellipsis',`document.querySelectorAll('.outline-item').length===1&&document.querySelector('.outline-item').title===${JSON.stringify(titles[29])}&&${layout}`);
+    await c.check(win,'directory filter preserves full Chinese heading and ellipsis',`document.querySelectorAll('.outline-item').length===1&&(document.querySelector('.outline-item').title||document.querySelector('.outline-item').dataset.tooltip)===${JSON.stringify(titles[29])}&&${layout}`);
     await c.click(win,'.outline-item');
     await c.check(win,'truncated directory title still navigates to its destination',"document.querySelector('.page-nav input').value==='3'&&document.querySelector('.outline-item').classList.contains('current')");
     await c.check(win,'directory clear icon is centered without widening its button',"(()=>{const b=document.querySelector('[aria-label=清除目录搜索]'),r=b.getBoundingClientRect(),s=b.querySelector('svg').getBoundingClientRect();return Math.abs(r.width-28)<.6&&Math.abs(r.left+r.width/2-s.left-s.width/2)<.6&&Math.abs(r.top+r.height/2-s.top-s.height/2)<.6})()");

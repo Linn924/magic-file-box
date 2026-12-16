@@ -1,0 +1,39 @@
+.app-tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px 8px;
+  border: 0;
+  outline: none;
+  border-radius: 5px;
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  word-break: break-word;
+  background: #1f2630;
+  color: #f8fafc;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 22%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.1s ease;
+}
+
+html[data-theme="dark"] .app-tooltip {
+  background: #11161e;
+  color: #eef3f8;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
+}
+
+.app-tooltip.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tooltip {
+    transition: none;
+  }
+}

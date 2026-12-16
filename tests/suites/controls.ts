@@ -62,6 +62,20 @@ const suite:Suite=async c=>{
     await c.check(home,'rapid reopen leaves exactly one interactive settings surface',"document.querySelectorAll('.settings-panel').length===1&&!document.querySelector('.modal-backdrop').inert&&getComputedStyle(document.querySelector('.settings-panel')).clipPath==='none'");
     await c.click(home,'[aria-label=关闭设置]');await c.check(home,'rapid reopen can still close normally',"!document.querySelector('.modal-backdrop')");
 
+    // Verify interactive elements have no focus outline and hover tooltips are borderless.
+    await c.click(home,'.settings-button');await c.check(home,'settings open for outline check',settled);
+    await c.check(home,'interactive select and button omit focus outline',"(()=>{const sel=document.querySelector('#theme'),btn=document.querySelector('[aria-label=关闭设置]');sel.focus();const selOut=getComputedStyle(sel).outlineStyle;btn.focus();const btnOut=getComputedStyle(btn).outlineStyle;return selOut==='none'&&btnOut==='none'})()");
+    await c.click(home,'[aria-label=关闭设置]');await c.check(home,'settings closed before tooltip check',"!document.querySelector('.modal-backdrop')");
+    const tipDbg=home.webContents.debugger;tipDbg.attach('1.3');
+    try{
+      home.show();home.focus();
+      const btnRect=await c.evaluate<{x:number;y:number}>(home,"(()=>{const r=document.querySelector('.settings-button').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+      await tipDbg.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:btnRect.x,y:btnRect.y});
+      await c.check(home,'hovering button shows borderless custom tooltip without outline',"(()=>{const tip=document.querySelector('.app-tooltip.is-visible');if(!tip)return false;const s=getComputedStyle(tip);return tip.textContent.includes('设置')&&s.outlineStyle==='none'&&s.borderTopWidth==='0px'})()");
+      await tipDbg.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+      await c.check(home,'leaving button hides tooltip and restores native title attribute',"!document.querySelector('.app-tooltip.is-visible')&&document.querySelector('.settings-button').getAttribute('title')?.includes('设置')");
+    }finally{tipDbg.detach();}
+
     const excel=await c.open('styled.xlsx');windows.push(excel);await c.click(excel,'.excel-filter-toggle');
     await c.check(excel,'temporary filter opens with the shared animation',`!!document.querySelector('.excel-filter')&&${settled}`);
     assert.deepEqual(await c.evaluate(excel,alignment),[],'Excel filter and toolbar buttons align');

@@ -37,7 +37,7 @@ magic file box 是一个 Windows 本地文件预览工具。把 PDF、Word、Exc
 安装包来自当前仓库的公开 Release；Windows 安装版可通过设置中的更新入口检查后续版本。
 
 1. **安装。** 从 [最新发布页](https://github.com/Linn924/magic-file-box/releases/latest) 下载 Windows x64 安装包 并安装。无需 Office 或其他预览软件。
-2. **打开文件。** 拖入文件、点击首页彩色文件图标所在的“打开文件”按钮，或按 `Ctrl+O`。安装后也可在资源管理器的“打开方式”中选择 magic file box；是否设为默认程序由你决定。
+2. **打开文件。** 拖入文件、点击首页彩色文件图标所在的“打开文件”按钮，或按 `Ctrl+O`。安装后也可在资源管理器的“打开方式”中选择 magic file box；是否设为默认程序由你决定。首页下方大类标签悬停可查看对应扩展名，点击「共 59 种 ▾」可检索全部支持的格式。
 3. **开始阅读。** 多文件默认在同一个窗口用标签切换，可在设置中改为独立窗口。悬停图标可查看用途；查询使用独立浮窗，放大、适配和全屏操作留在阅读工具栏。
 
 安装包目前未做代码签名，Windows SmartScreen 可能提示未知发布者；请从本仓库的 [Releases](https://github.com/Linn924/magic-file-box/releases) 下载。

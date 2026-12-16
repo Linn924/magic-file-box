@@ -1,11 +1,13 @@
 import { createApp } from "vue";
 import "./styles/core.css";
 import { removeHomeStartup } from "./services/startup";
+import { installTooltips } from "./services/tooltip";
 
 if (!document.documentElement.hasAttribute("data-home-startup")) removeHomeStartup();
 
 async function boot() {
   const params = new URLSearchParams(location.search);
+  if (!params.has("print")) installTooltips();
   if (params.has("print")) {
     const { default: View } = await import("@/components/printing/PrintView.vue");
     createApp(View).mount("#app");

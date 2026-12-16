@@ -166,7 +166,6 @@
   cursor: pointer;
 }
 .pdf-annot-layer a:hover {
-  outline: 1.5px dashed var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .pdf-nav {
