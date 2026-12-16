@@ -21,6 +21,13 @@ export function renderMarkdown(text:string){
     const slug=headingSlug(heading.textContent||'')||'section',count=counts.get(slug)||0;counts.set(slug,count+1);
     heading.dataset.mdOriginal=heading.id;heading.dataset.mdAnchor=slug+(count?'-'+count:'');heading.id='md-heading-'+heading.dataset.mdAnchor;
   }
+  // Keep the native table layout. Only the wrapper should shrink to the reading pane.
+  for (const table of template.content.querySelectorAll('table')) {
+    const scroller = document.createElement('div');
+    scroller.className = 'md-table-scroll';
+    table.replaceWith(scroller);
+    scroller.append(table);
+  }
   // Neutralize raw HTML images before the fragment reaches the live document.
   for(const image of template.content.querySelectorAll('img')){if(!image.hasAttribute('data-md-image'))image.dataset.mdImage=image.getAttribute('src')||'';image.removeAttribute('src');image.removeAttribute('srcset');}
   return template.innerHTML;

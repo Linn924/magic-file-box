@@ -3,9 +3,11 @@ import {writeFileSync} from 'node:fs';
 import type { Suite } from "../../../../tests/context";
 import markdownLinks from './markdownLinks';
 import markdownReading from './markdownReading';
+import markdownTables from './markdownTables';
 import markdownOptimization from './markdownOptimization';
 import sourceSearch from './sourceSearch';
 const suite: Suite = async (c) => {
+  await markdownTables(c);
   await sourceSearch(c);
   const source='const item = "quoted 42"; // return 7\nspan class <node> &lt;';
   writeFileSync(c.fixture('audit-highlight.js'),source);

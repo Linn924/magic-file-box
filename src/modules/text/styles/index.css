@@ -193,18 +193,35 @@ html[data-theme="dark"] .text-hit {
   color: var(--muted);
   background: var(--well);
 }
+.markdown .md-table-scroll {
+  container-type: inline-size;
+  overflow-x: auto;
+  margin: 1em 0;
+}
 .markdown table {
   width: max-content;
-  max-width:100%;
-  display:block;
-  overflow:auto;
-  border-collapse:collapse;
+  border-collapse: collapse;
 }
 .markdown th {
   color: var(--text);
-  background:var(--well);
+  background: var(--well);
 }
-.markdown th,.markdown td { padding:7px 12px; border:1px solid var(--line); text-align:left; }
+.markdown th,
+.markdown td {
+  /* Size short columns to their text. Wrap prose and long tokens within the column. */
+  max-width: clamp(16em, 64cqi, 32em);
+  overflow-wrap: anywhere;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+/* On dense tables leave room for adjacent labels before scrolling. */
+.markdown table:has(tr:first-child > :nth-child(6)) :is(th, td) {
+  max-width: clamp(16em, 32cqi, 22em);
+}
+.markdown :is(th, td):not([align]) {
+  text-align: left;
+}
 .markdown a { color:var(--accent); text-decoration:underline; }
 .markdown :not(pre)>code { background:var(--well); padding:2px 4px; border-radius:3px; }
 .markdown pre { border:1px solid var(--line); }
