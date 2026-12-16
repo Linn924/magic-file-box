@@ -50,7 +50,7 @@ magic-file-box/
 │  └─ modules/               word、text、excel、ppt、pdf、image
 ├─ scripts/                  构建、资源生成、产物校验和分支同步
 ├─ tests/                    公共执行器、窗口及跨模块测试
-├─ assets/                   应用与安装器图标
+├─ assets/                   透明应用图标及安装器图标
 ├─ public/                   Vite 直接复制的静态资源
 └─ docs/                     开发规则、架构、测试、计划与历史
 ```
@@ -287,6 +287,8 @@ UpdateCenter 通过 [releaseNotes.ts](../src/components/updates/releaseNotes.ts)
 [security/index.ts](../electron/security/index.ts) 提供非持久预览 session、本地协议映射与 IPC 来源检查。窗口启用 sandbox/contextIsolation，拒绝任意导航、webview 和新窗口。文档内容访问网络受限，明确点击的受控外链由系统浏览器打开。Markdown 链接、图片和打印仍各自复查来源与参数。
 
 ## 样式与交互组织
+
+窗口和托盘使用 [assets/logo.png](../assets/logo.png)，首页打开按钮通过 [public/logo.png](../public/logo.png) 加载同一透明图案。构建时 [icon.ts](../scripts/icon.ts) 从应用 PNG 生成 [Windows 图标](../assets/icon.ico)，供程序及安装器使用。
 
 [styles/core.css](../src/styles/core.css) 是窗口首屏样式入口（reset → tokens → base → states/toolbar/popups），[styles/preview.css](../src/styles/preview.css) 随 [PreviewWorkspace.vue](../src/components/preview/PreviewWorkspace.vue) 仅在 `?preview=1` 窗口加载，首页与设置样式分别随 [HomeView.vue](../src/components/app/HomeView.vue)、[SettingsPanel.vue](../src/components/settings/SettingsPanel.vue) 按需引入，打印面板样式位于 [print-panel.css](../src/components/printing/print-panel.css)。格式样式由各模块异步组件（`index.vue` 与大文件组件）按需引入，不再在模块注册入口静态捆绑；[src/main.ts](../src/main.ts) 直接按窗口模式动态挂载对应界面（`?preview=1` 并行预加载 PreviewWorkspace），[UpdateNoticeHost.vue](../src/components/updates/UpdateNoticeHost.vue) 保留轻量更新状态与通知监听，收到通知后再懒加载完整更新组件。tokens 定义明暗主题变量，app 管理首页、标签及沉浸布局，components 管理公共操作栏、预览、状态与设置。
 

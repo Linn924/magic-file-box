@@ -22,9 +22,19 @@ const suite: Suite = async (c) => {
   );
   await c.check(
     c.home,
-    "internal brand removed",
+    "home header remains free of branding",
     "!document.querySelector('.app-logo,.brand')",
   );
+  await c.check(c.home, "open-file button renders the transparent app logo", `(() => {
+    const logo = document.querySelector('.dropzone img.file-icon');
+    if (!logo?.complete || logo.naturalWidth < 1024 || logo.naturalWidth !== logo.naturalHeight || logo.draggable) return false;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(logo, 0, 0, 64, 64);
+    const alpha = (x,y) => ctx.getImageData(x,y,1,1).data[3];
+    return alpha(32,32)>245 && [[11,3],[53,3],[5,46],[58,46]].every(([x,y]) => alpha(x,y)<8);
+  })()`);
   await c.click(c.home, ".theme-toggle-button");
   await c.check(c.home, "home theme toggle switches to dark", "document.documentElement.dataset.theme==='dark'");
   await c.click(c.home, ".theme-toggle-button");

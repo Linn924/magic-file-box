@@ -27,11 +27,7 @@ const emit = defineEmits<{open: []; settings: []; toggleTheme: []}>();
       </button>
     </header>
     <button type="button" class="dropzone" @click="emit('open')">
-      <span class="file-icon" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 11V3M5 6l3-3 3 3M3 12.5h10" />
-        </svg>
-      </span>
+      <img class="file-icon" src="/logo.png" width="64" height="64" alt="" draggable="false" />
       <strong>打开文件</strong>
       <span class="drop-hint">拖入文件到此处，或按 Ctrl+O 选择</span>
     </button>

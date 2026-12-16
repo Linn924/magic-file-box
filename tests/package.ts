@@ -16,7 +16,7 @@ const args=process.argv.slice(2),skipPrint=args.includes('--skip-print'),checkUp
 const exe = resolve(args.find(arg=>!arg.startsWith('--')) || "outputs/release/win-unpacked/magic file box.exe");
 const profile = resolve("work/test-profiles/package-" + process.pid);
 mkdirSync(profile, { recursive: true });
-writeFileSync(resolve(profile, 'preferences.json'), JSON.stringify({openHomeAction:'keep'}));
+writeFileSync(resolve(profile, 'preferences.json'), JSON.stringify({openHomeAction:'keep',checkUpdatesOnStart:false}));
 mkdirSync("outputs/verification", { recursive: true });
 const child = spawn(
   exe,
@@ -103,6 +103,10 @@ try {
     "Packaged PDF render",
   );
   results.push("PASS command-line PDF file opened in packaged app");
+  const homeTarget = await waitFor(async () => (await targets()).find(t => t.type === "page" && t.url === "preview://local/index.html"), "Packaged home");
+  const homeView = await connect(homeTarget.webSocketDebuggerUrl);
+  await waitFor(() => evaluate(homeView, "document.querySelector('.dropzone img.file-icon')?.naturalWidth >= 1024"), "Packaged application logo");
+  results.push("PASS packaged home renders the application logo");
   // Keep smoke tests offline and avoid native close prompts in this test profile.
   await evaluate(view,"window.localPreview.setSettings({checkUpdatesOnStart:false,closeAction:'quit'})");
   if(checkUpdates){
