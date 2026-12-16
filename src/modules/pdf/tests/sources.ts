@@ -4,7 +4,7 @@ import {createReadStream,existsSync} from 'node:fs';
 import {open} from 'node:fs/promises';
 import type {Suite} from '../../../../tests/context';
 
-async function rangeFixture(file:string){
+export async function rangeFixture(file:string){
   if(existsSync(file))return;
   const handle=await open(file,'w'),offsets:number[]=[];let offset=0;
   const write=async(value:string|Buffer)=>{const bytes=Buffer.from(value);await handle.write(bytes);offset+=bytes.length;};

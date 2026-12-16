@@ -16,10 +16,14 @@ const suite:Suite=async c=>{
       const preview=await c.open(name);await c.click(preview,'.file-print-button');
       let panel:BrowserWindow|undefined;
       for(let i=0;i<40&&!panel;i++){panel=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL().includes('print-panel=1'));if(!panel)await c.pause(50);}
-      assert.ok(panel);await c.check(panel,name+' print row ready',"!!document.querySelector('.toggle-print-options')");await c.click(panel,'.toggle-print-options');
+      assert.ok(panel);await c.check(panel,name+' print options ready',"!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.print-batch-sidebar')");
       await c.check(panel,name+' print settings omit the read-only PDF dimensions block',"!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.page-dims,.paper-dimensions,.page-size-list')");
       await c.evaluate(panel,`(()=>{const p=document.querySelector('[aria-label=打印纸张]');p.value='${paper}';p.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-      const before=printTestDriver.nativePrints.length;await c.click(panel,'.print-go');await c.check(panel,name+' submits through intercepted native print exit',"document.querySelector('.print-status').textContent.includes('已提交到系统队列')");
+      await c.check(panel,name+' renders without PDF.js or PDF errors', (paper==='A5'
+        ? "document.querySelector('.print-image-thumbnail')?.naturalWidth>0"
+        : "!!document.querySelector('.docx-outline')&&document.querySelector('.paper-caption')?.textContent.includes('仅示意纸张')")+
+        "&&!document.querySelector('.paper-layout-error')&&!performance.getEntriesByType('resource').some(r=>/\\/pdf-[^/]+\\.js$/.test(r.name))&&!document.querySelector('.print-go').disabled");
+      const before=printTestDriver.nativePrints.length;await c.click(panel,'.print-go');await c.check(panel,name+' submits through intercepted native print exit',"document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')");
       assert.equal(printTestDriver.nativePrints.length,before+1);
       const rec=printTestDriver.nativePrints.at(-1)!;
       submissions.push({paper:rec.payload.paper,paperKind:rec.payload.paperKind,pages:rec.pageCount,width:rec.pages[0]!.width,height:rec.pages[0]!.height,jobDir:rec.jobDir});

@@ -26,12 +26,21 @@ let worker: BrowserWindow | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 export function setupPrinting(local: Session) {
   setupNativeWinPrintIpc();
+  // This snapshot is for capability requests only. Submission always re-enumerates.
+  const knownPrinters = new WeakMap<Electron.WebContents, {until:number; names:Set<string>}>();
+  async function enumerate(sender:Electron.WebContents) {
+    const list = await sender.getPrintersAsync();
+    knownPrinters.set(sender,{until:performance.now()+5000,names:new Set(list.map(p=>p.name))});
+    return list;
+  }
   ipcMain.handle("print:capabilities", async (event, deviceName: unknown, refresh?: unknown) => {
     trusted(event);
     if (typeof deviceName !== "string" || !deviceName.trim() || deviceName.length > 260) {
       throw Error("打印机名称无效。");
     }
-    if (!(await event.sender.getPrintersAsync()).some(p=>p.name===deviceName)) throw Error("打印机不可用，请重新选择。");
+    const snapshot = knownPrinters.get(event.sender);
+    const known = snapshot && snapshot.until > performance.now() && snapshot.names.has(deviceName);
+    if ((!known || refresh === true) && !(await enumerate(event.sender)).some(p=>p.name===deviceName)) throw Error("打印机不可用，请重新选择。");
     return await getPrinterCapabilities(deviceName, refresh === true);
   });
   ipcMain.handle("print:drop",async(event,paths:unknown)=>{trusted(event);if(!Array.isArray(paths)||paths.some(p=>typeof p!=="string"||!path.isAbsolute(p)))throw Error("请只拖入本机文件。");
@@ -42,7 +51,7 @@ export function setupPrinting(local: Session) {
     retainPreparedFiles(event.sender.id,files);return files;});
   ipcMain.handle("print:printers", async (event) => {
     trusted(event);
-    const list = await event.sender.getPrintersAsync();
+    const list = await enumerate(event.sender);
     return list.map((p) => ({
       name: p.name,
       displayName: p.displayName || p.name,

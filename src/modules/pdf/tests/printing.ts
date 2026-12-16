@@ -4,6 +4,7 @@ import type { Suite } from "../../../../tests/context";
 import { printTestDriver } from "../../../../tests/printTestDriver";
 import { longFixture } from "./longFixture";
 import { encryptedFixture } from "./encryptedFixture";
+import { rangeFixture } from "./sources";
 const suite: Suite = async (c) => {
   printTestDriver.reset();
   printTestDriver.capabilitiesByPrinter["test-printer"] =
@@ -43,8 +44,9 @@ const suite: Suite = async (c) => {
   let release: (() => void) | undefined;
   const realDialog = dialog.showOpenDialog;
   // Never contact a physical printer. Both winSpooler and wc.print are intercepted.
+  let enumerations=0;
   const intercept = (_event: Electron.Event, wc: WebContents) => {
-    wc.getPrintersAsync = async () => [
+    wc.getPrintersAsync = async () => { enumerations++; return [
       {
         name: "Microsoft Print to PDF",
         displayName: "Microsoft Print to PDF",
@@ -66,7 +68,7 @@ const suite: Suite = async (c) => {
         isDefault: false,
         options: {},
       },
-    ];
+    ]; };
     const originalPrintToPDF = wc.printToPDF.bind(wc);
     wc.printToPDF = (async (pdfOptions: Electron.PrintToPDFOptions) => {
       if (hold) {
@@ -172,8 +174,8 @@ const suite: Suite = async (c) => {
     const win = await waitPrintPanel();
     await c.check(
       win,
-      "printEntry current adds only the active PDF",
-      "document.querySelectorAll('.print-files li').length===1",
+      "printEntry current opens single-file layout directly without batch chrome",
+      "!!document.querySelector('[aria-label=打印纸张]')&&!document.querySelector('.print-batch-sidebar')&&!document.querySelector('.capability-chips')&&!document.querySelector('.tray-chip')&&!document.querySelector('.toggle-print-options')",
     );
     if (!win || win.isModal() || !win.isResizable())
       throw Error("Print settings must be independent resizable window");
@@ -184,14 +186,15 @@ const suite: Suite = async (c) => {
     );
     await c.check(
       win,
-      "detected trays and loaded papers are shown in printer bar",
-      "(()=>{const bar=document.querySelector('.printer-trays-bar');return !!bar&&bar.textContent.includes('纸盒 1')&&bar.textContent.includes('A4')&&bar.textContent.includes('纸盒 2')&&bar.textContent.includes('A5')&&bar.textContent.includes('手动送纸')})()",
+      "detected trays and loaded papers are summarized in printer subline",
+      "(()=>{const bar=document.querySelector('.printer-subline');return !!bar&&bar.textContent.includes('纸盒 1')&&bar.textContent.includes('A4')&&bar.textContent.includes('纸盒 2')&&bar.textContent.includes('A5')&&bar.textContent.includes('手动送纸')&&!document.querySelector('.paper-hint')})()",
     );
-    await c.click(win, ".toggle-print-options");
+    if(enumerations!==1)throw Error("Expected one enumeration on panel open: "+enumerations);
+    c.pass("initial capability query reuses a single printer enumeration");
     await c.check(
       win,
-      "expanded print settings keep the selected paper without a read-only dimensions list",
-      "document.querySelector('[aria-label=打印纸张]')?.value==='A4'&&document.querySelector('.paper-caption')?.textContent.includes('A4')&&!document.querySelector('.page-dims,.paper-dimensions,.page-size-list,.page-size-row,.page-size-more')",
+      "single-file print settings keep the selected paper without a read-only dimensions list",
+      "(()=>{const st=document.querySelector('.print-stepper');const cs=st?getComputedStyle(st):null;return !!cs&&cs.borderTopStyle!=='none'&&parseFloat(cs.borderTopWidth)>0&&cs.backgroundColor!=='rgba(0, 0, 0, 0)'&&document.querySelector('[aria-label=打印纸张]')?.value==='A4'&&document.querySelector('.paper-caption')?.textContent.includes('A4')&&!document.querySelector('.page-dims,.paper-dimensions,.page-size-list,.page-size-row,.page-size-more')})()",
     );
     await c.check(
       win,
@@ -206,12 +209,12 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "print panel icons are sized and aligned within their buttons",
-      "(()=>{const svgs=[...document.querySelectorAll('.pdf-print-panel .btn-icon')];return svgs.length>=7&&svgs.every(s=>{const b=s.closest('button');if(!b)return false;const r=s.getBoundingClientRect(),q=b.getBoundingClientRect();const okSize=r.width>=14&&r.width<=18&&r.height>=14&&r.height<=18;const inside=r.left>=q.left-1&&r.right<=q.right+1&&r.top>=q.top-1&&r.bottom<=q.bottom+1;const vCenter=Math.abs(r.top+r.height/2-(q.top+q.height/2))<=1;const hCenter=!b.classList.contains('icon-only-btn')||Math.abs(r.left+r.width/2-(q.left+q.width/2))<=1;return okSize&&inside&&vCenter&&hCenter})})()",
+      "(()=>{const svgs=[...document.querySelectorAll('.pdf-print-panel .btn-icon')];return svgs.length>=4&&svgs.every(s=>{const b=s.closest('button');if(!b)return false;const r=s.getBoundingClientRect(),q=b.getBoundingClientRect();const okSize=r.width>=13&&r.width<=18&&r.height>=13&&r.height<=18;const inside=r.left>=q.left-1&&r.right<=q.right+1&&r.top>=q.top-1&&r.bottom<=q.bottom+1;const vCenter=Math.abs(r.top+r.height/2-(q.top+q.height/2))<=1;const hCenter=!b.classList.contains('icon-only-btn')||Math.abs(r.left+r.width/2-(q.left+q.width/2))<=1;return okSize&&inside&&vCenter&&hCenter})})()",
     );
     await c.check(
       win,
       "print panel sr-only labels remain visually hidden",
-      "(()=>{const els=[...document.querySelectorAll('.pdf-print-panel .sr-only')];return els.length>=2&&els.every(e=>{const r=e.getBoundingClientRect();return r.width<=1&&r.height<=1})})()",
+      "(()=>{const els=[...document.querySelectorAll('.pdf-print-panel .sr-only')];return els.length>=1&&els.every(e=>{const r=e.getBoundingClientRect();return r.width<=1&&r.height<=1})})()",
     );
     await c.check(
       win,
@@ -219,28 +222,31 @@ const suite: Suite = async (c) => {
       "(()=>{const ws=document.querySelector('.print-workspace'),top=document.querySelector('.print-top');if(!ws||!top)return false;const t=top.getBoundingClientRect();return ws.scrollWidth<=ws.clientWidth+1&&[...document.querySelectorAll('.print-top-actions button')].every(b=>b.getBoundingClientRect().right<=t.right+1)})()",
     );
     await c.snapshot(win, "print-settings-without-dimensions");
+    await c.click(win, ".print-range-custom");
     await c.evaluate(win, "document.querySelector('.print-range input').focus()");
     await c.snapshot(win, "print-fields-focused-light");
     c.program.updateSettings({ theme: "dark" });
     await c.snapshot(win, "print-fields-focused-dark");
     await c.evaluate(win, "document.querySelector('.print-range input').blur()");
+    await c.click(win, ".print-range-all");
     c.program.updateSettings({ theme: "light" });
     await c.check(
       win,
       "PDF paper choices include A4/A5",
       "[...document.querySelector('[aria-label=打印纸张]').options].some(o=>o.value==='A5')",
     );
+    await c.click(win, ".print-more-toggle");
     await c.check(
       win,
-      "print scale and page order controls exist",
-      "!!document.querySelector('.print-options select') && document.body.textContent.includes('适合纸张') && document.body.textContent.includes('仅缩小')",
+      "print scale and page order controls exist inside more options",
+      "!!document.querySelector('[aria-label=打印缩放]') && !!document.querySelector('[aria-label=打印页序]') && document.body.textContent.includes('适合纸张') && document.body.textContent.includes('仅缩小')",
     );
     await c.check(
       win,
       "system printer queue button present",
       "!!document.querySelector('.open-print-queue')",
     );
-    // Select A5 + Tray 1 (loaded A4) -> verify mismatch warning suggests Tray 2
+    // Select A5 + Tray 1 (loaded A4) -> verify mismatch warning suggests Tray 2 with quick fix
     await c.evaluate(
       win,
       "(()=>{const s=document.querySelector('[aria-label=打印纸张]');s.value='A5';s.dispatchEvent(new Event('change',{bubbles:true}));const t=document.querySelector('[aria-label=打印纸盒]');t.value='bin:259';t.dispatchEvent(new Event('change',{bubbles:true}))})()",
@@ -248,23 +254,21 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "mismatch hint warns when A5 selected with Tray 1 loaded A4 and suggests Tray 2",
-      "(()=>{const h=document.querySelector('.paper-hint.warn');return !!h&&h.textContent.includes('纸盒 1')&&h.textContent.includes('纸盒 2')})()",
+      "(()=>{const hints=document.querySelectorAll('.paper-hint');const h=document.querySelector('.paper-hint.warn');const fix=[...document.querySelectorAll('.warn-action')].some(b=>b.textContent.includes('纸盒 2'));return hints.length===1&&!document.querySelector('.paper-chip')&&!!h&&h.textContent.includes('纸盒 1')&&h.textContent.includes('纸盒 2')&&fix})()",
     );
     await c.click(win, ".print-go");
     await c.check(win,"known paper mismatch stops silent submission",
       "document.querySelector('.print-status.failed')?.textContent.includes('不一致')");
     if (printTestDriver.nativePrints.length || calls.length) throw Error("Conflict reached print output");
-    // Switch to Tray 2 (loaded A5) and submit through mocked native Windows DEVMODE path
-    await c.evaluate(
-      win,
-      "(()=>{const t=document.querySelector('[aria-label=打印纸盒]');t.value='bin:258';t.dispatchEvent(new Event('change',{bubbles:true}))})()",
-    );
+    // Click quick-fix button to switch to Tray 2 (loaded A5) and submit through mocked native Windows DEVMODE path
+    await c.click(win, ".warn-action", "切到纸盒 2");
     await c.click(win, ".pdf-print-panel .primary");
     await c.check(
       win,
       "A5 PDF submitted",
-      "document.querySelector('.print-files').textContent.includes('已提交到系统队列')",
+      "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
+    if(enumerations<2)throw Error("Submission must re-enumerate");
     syncLatestCall();
     if (
       failed ||
@@ -293,7 +297,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "system dialog fallback submits through wc.print",
-      "document.querySelector('.print-files').textContent.includes('已提交到系统队列')",
+      "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
     if (
       printTestDriver.nativePrints.length !== nativeBeforeDialog ||
@@ -309,16 +313,17 @@ const suite: Suite = async (c) => {
     );
 
     // Selected page + actual size
+    await c.click(win, ".print-range-custom");
     await c.evaluate(
       win,
-      "(()=>{const r=document.querySelector('.print-range input');r.value='2';r.dispatchEvent(new Event('input',{bubbles:true}));const s=document.querySelectorAll('.print-options select')[4];s.value='actual';s.dispatchEvent(new Event('change',{bubbles:true}))})()",
+      "(()=>{const r=document.querySelector('.print-range input');r.value='2';r.dispatchEvent(new Event('input',{bubbles:true}));const s=document.querySelector('[aria-label=打印缩放]');s.value='actual';s.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
     await c.click(win, ".pdf-print-panel .primary");
     await c.pause(400);
     await c.check(
       win,
       "selected page printed",
-      "document.querySelector('.print-files').textContent.includes('已提交到系统队列')",
+      "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
     syncLatestCall();
     if (
@@ -332,28 +337,24 @@ const suite: Suite = async (c) => {
     c.pass("actual-size print retains scale and clips to printable paper area");
     await c.evaluate(
       win,
-      "(()=>{const s=document.querySelectorAll('.print-options select')[4];s.value='fit';s.dispatchEvent(new Event('change',{bubbles:true}))})()",
+      "(()=>{const s=document.querySelector('[aria-label=打印缩放]');s.value='fit';s.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
     dialog.showOpenDialog = (async () => ({
       canceled: false,
       filePaths: [c.fixture("document.pdf")],
     })) as typeof dialog.showOpenDialog;
-    await c.click(win, ".pdf-print-panel footer button", "添加文件");
+    await c.click(win, ".print-add-file");
     await c.check(
       win,
-      "collapsed files do not render paper previews",
-      "document.querySelectorAll('.print-file-card .print-paper-preview').length<=1",
+      "adding a second file switches to batch master-detail with one paper preview",
+      "!!document.querySelector('.print-batch-sidebar')&&document.querySelectorAll('.print-files li').length===2&&document.querySelectorAll('.print-paper-preview').length===1",
     );
-    await c.check(
-      win,
-      "batch list contains two PDFs",
-      "document.querySelectorAll('.print-files li').length===2",
-    );
-    await c.click(win, ".print-files li:nth-child(2) .toggle-print-options");
+    // Newly added second item is active; set copies=2 and landscape=true
     await c.evaluate(
       win,
-      "(()=>{const row=document.querySelectorAll('.print-files li')[1];const n=row.querySelector('input[type=number]');n.value='2';n.dispatchEvent(new Event('input',{bubbles:true}));const direction=row.querySelectorAll('.print-options select')[1];direction.value='true';direction.dispatchEvent(new Event('change',{bubbles:true}));})()",
+      "(()=>{const n=document.querySelector('.print-stepper input[type=number]');n.value='2';n.dispatchEvent(new Event('input',{bubbles:true}));})()",
     );
+    await c.click(win, "[aria-label=方向] button:nth-child(2)");
     await c.click(win, ".pdf-print-panel .primary");
     await c.pause(400);
     await c.check(
@@ -380,20 +381,23 @@ const suite: Suite = async (c) => {
     )
       throw Error("Per-file settings not isolated: " + JSON.stringify({ calls, rec2, rec3 }));
 
+    // Select first item (A5 + Tray 2) for capability switching checks
+    await c.click(win, ".print-files li:first-child");
+
     // Test refresh capabilities button
     const queriesBefore = printTestDriver.capabilityQueries.length;
     await c.click(win, ".refresh-capabilities");
     await c.check(
       win,
       "refresh button queries capabilities again",
-      "!!document.querySelector('.printer-trays-bar')",
+      "!!document.querySelector('.printer-subline')",
     );
     await c.pause(100);
     if (printTestDriver.capabilityQueries.length <= queriesBefore) {
       throw Error("Refresh capabilities button did not trigger a fresh query");
     }
 
-    // Switch printer to mono-printer: updates chips, warns A5 unsupported, resets Tray 2 -> auto
+    // Switch printer to mono-printer: disables color/duplex controls, warns A5 unsupported, resets Tray 2 -> auto
     let releaseQuery!:()=>void;
     printTestDriver.queryGate=new Promise<void>(resolve=>{releaseQuery=resolve;});
     await c.evaluate(
@@ -403,13 +407,27 @@ const suite: Suite = async (c) => {
     try {
       await c.check(win,"device switch immediately clears old trays and blocks submission during query",
         "document.querySelector('.print-go').disabled&&[...document.querySelectorAll('[aria-label=打印纸盒]')].every(t=>t.disabled&&t.value==='auto'&&t.options.length===1)");
+      await c.check(win,"paper, copies, orientation, color and duplex enabled during capability query",
+        "['打印纸张','份数','单双面'].every(name=>!document.querySelector('[aria-label='+name+']').disabled)&&!document.querySelector('[aria-label=方向] button').disabled&&!document.querySelector('[aria-label=颜色] button').disabled");
+      await c.evaluate(win,`(()=>{
+        const set=(label,value,event)=>{const e=document.querySelector('[aria-label='+label+']');e.value=value;e.dispatchEvent(new Event(event,{bubbles:true}));};
+        set('打印纸张','A4','change');set('份数','3','input');
+        document.querySelector('[aria-label=颜色] button').click();set('单双面','longEdge','change');
+      })()`);
+      await c.pause(5000);
+      await c.check(win,"five second wait preserves edits and submission lock",
+        "document.querySelector('[aria-label=打印纸张]').value==='A4'&&document.querySelector('[aria-label=份数]').value==='3'&&document.querySelector('[aria-label=单双面]').value==='longEdge'&&document.querySelector('.print-go').disabled&&document.querySelector('[aria-label=打印纸盒]').disabled");
+      await c.evaluate(win,"(()=>{const p=document.querySelector('[aria-label=打印纸张]');p.value='A5';p.dispatchEvent(new Event('change',{bubbles:true}))})()");
     } finally { printTestDriver.queryGate=undefined;releaseQuery(); }
+    await c.check(win,"confirmed constraints explain both adjustments and retain copies",
+      "document.querySelector('[aria-label=单双面]').value==='simplex'&&document.querySelector('[aria-label=颜色] button:last-child').getAttribute('aria-pressed')==='true'&&document.body.innerText.includes('不支持彩色')&&document.body.innerText.includes('不支持双面')&&document.querySelector('[aria-label=份数]').value==='3'");
+    await c.evaluate(win,"(()=>{const n=document.querySelector('[aria-label=份数]');n.value='1';n.dispatchEvent(new Event('input',{bubbles:true}))})()");
     await c.check(
       win,
-      "switching to mono-printer updates capability chips and resets unavailable tray",
-      "(()=>{const chips=[...document.querySelectorAll('.capability-chips .chip')];const t=document.querySelector('[aria-label=打印纸盒]');return chips.every(ch=>!ch.classList.contains('on'))&&t&&t.value==='auto'&&document.querySelector('.paper-hint.warn')?.textContent.includes('未报告支持 A5')})()",
+      "switching to mono-printer disables color/duplex controls and resets unavailable tray",
+      "(()=>{const colorBtn=document.querySelector('[aria-label=颜色] button:first-child');const duplex=document.querySelector('[aria-label=单双面]');const t=document.querySelector('[aria-label=打印纸盒]');return !!colorBtn&&colorBtn.disabled&&!!duplex&&duplex.disabled&&t&&t.value==='auto'&&document.querySelectorAll('.paper-hint').length===1&&document.querySelector('.paper-hint.warn')?.textContent.includes('未报告支持 A5')})()",
     );
-    // Switch to virtual printer: auto-detection is skipped, manual refresh still works
+    // Switch to virtual printer: auto-detection is skipped, tray selector hidden, manual refresh still works
     const queriesBeforeVirtual = printTestDriver.capabilityQueries.length;
     await c.evaluate(
       win,
@@ -417,8 +435,8 @@ const suite: Suite = async (c) => {
     );
     await c.check(
       win,
-      "virtual printer skips automatic tray query and shows hint",
-      "document.querySelector('.printer-trays-bar')?.textContent.includes('虚拟打印设备')",
+      "virtual printer skips automatic tray query, hides tray dropdown and shows hint",
+      "document.querySelector('.printer-subline')?.textContent.includes('虚拟打印设备')&&!document.querySelector('[aria-label=打印纸盒]')",
     );
     if (printTestDriver.capabilityQueries.length !== queriesBeforeVirtual) {
       throw Error("Virtual printer should not trigger automatic capability query");
@@ -436,11 +454,11 @@ const suite: Suite = async (c) => {
     );
     await c.check(
       win,
-      "switching back restores color/duplex chips",
-      "[...document.querySelectorAll('.capability-chips .chip')].every(ch=>ch.classList.contains('on'))",
+      "switching back restores color and duplex controls",
+      "(()=>{const colorBtn=document.querySelector('[aria-label=颜色] button:first-child');const duplex=document.querySelector('[aria-label=单双面]');return !!colorBtn&&!colorBtn.disabled&&!!duplex&&!duplex.disabled&&!!document.querySelector('[aria-label=打印纸盒]')})()",
     );
 
-    await c.click(win, ".print-selected");
+    await c.click(win, ".print-files li:first-child .print-selected");
     await c.click(win, ".pdf-print-panel .primary");
     await c.pause(300);
     await c.check(
@@ -449,18 +467,20 @@ const suite: Suite = async (c) => {
       "document.querySelector('.print-status').textContent==='未勾选'&&document.querySelectorAll('.print-status')[1].textContent.includes('已提交')",
     );
     if (Number(calls.length) !== 5) throw Error("Unchecked PDF was printed");
-    await c.click(win, ".print-selected");
+    await c.click(win, ".print-files li:first-child .print-selected");
     calls.pop();
     await c.evaluate(
       win,
       "(()=>{const r=document.querySelector('.print-range input');r.value='999';r.dispatchEvent(new Event('input',{bubbles:true}));const t=document.querySelector('[aria-label=打印纸盒]');t.value='bin:258';t.dispatchEvent(new Event('change',{bubbles:true}));const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
     await c.click(win, ".apply-print-all");
+    await c.click(win, ".print-files li:nth-child(2)");
     await c.check(
       win,
       "apply-all copies settings including tray and system dialog",
-      "[...document.querySelectorAll('.print-range input')].every(el=>el.value==='999')&&[...document.querySelectorAll('[aria-label=打印纸张]')].every(el=>el.value==='A5')&&[...document.querySelectorAll('[aria-label=打印纸盒]')].every(el=>el.value==='bin:258')&&[...document.querySelectorAll('.print-system-dialog input[type=checkbox]')].every(el=>el.checked)",
+      "document.querySelector('.print-range input')?.value==='999'&&document.querySelector('[aria-label=打印纸张]')?.value==='A5'&&document.querySelector('[aria-label=打印纸盒]')?.value==='bin:258'&&document.querySelector('.print-system-dialog input[type=checkbox]')?.checked===true",
     );
+    await c.click(win, ".print-files li:first-child");
     await c.evaluate(
       win,
       "(()=>{const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=false;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
@@ -529,8 +549,8 @@ const suite: Suite = async (c) => {
       canceled: false,
       filePaths: Array(13).fill(c.fixture("document.pdf")),
     })) as typeof dialog.showOpenDialog;
-    await c.click(win, ".pdf-print-panel footer button", "添加文件");
-    await c.click(win, ".print-file-card:last-child .preview-print-file");
+    await c.click(win, ".print-add-file");
+    await c.click(win, ".preview-print-file");
     await c.check(
       preview,
       "print selection opens preview tab",
@@ -602,7 +622,7 @@ const suite: Suite = async (c) => {
       canceled: false,
       filePaths: Array(60).fill(c.fixture("document.pdf")),
     })) as typeof dialog.showOpenDialog;
-    await c.click(win, ".pdf-print-panel footer button", "添加文件");
+    await c.click(win, ".print-add-file");
     await c.check(
       win,
       "print list finishes adding files before scroll",
@@ -610,8 +630,8 @@ const suite: Suite = async (c) => {
     );
     await c.check(
       win,
-      "print list keeps DOM bounded",
-      "document.querySelectorAll('.print-file-card').length<=40",
+      "print list keeps DOM bounded and stays within viewport height",
+      "(()=>{const sb=document.querySelector('.print-batch-sidebar'),list=document.querySelector('.print-files');if(!sb||!list)return false;const r=sb.getBoundingClientRect();return document.querySelectorAll('.print-file-card').length<=40&&r.bottom<=window.innerHeight+1&&list.scrollHeight>list.clientHeight})()",
     );
     await c.evaluate(
       win,
@@ -724,9 +744,8 @@ const suite: Suite = async (c) => {
     await c.check(
       encryptedPanel,
       "encrypted file row has loaded",
-      "!!document.querySelector('.toggle-print-options')",
+      "!!document.querySelector('[aria-label=打印纸张]')",
     );
-    await c.click(encryptedPanel, ".toggle-print-options");
     await c.check(
       encryptedPanel,
       "session password also unlocks print layout preview",
@@ -741,7 +760,7 @@ const suite: Suite = async (c) => {
     await c.check(
       encryptedPanel,
       "unlocked PDF prints without persisting password",
-      "document.querySelector('.print-status').textContent.includes('已提交到系统队列')",
+      "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
     if (calls.length !== beforeEncrypted + 1)
       throw Error("Encrypted PDF did not print exactly once");
@@ -761,7 +780,7 @@ const suite: Suite = async (c) => {
       await c.check(
         sharedPanel,
         name + " shared print protocol still submits",
-        "document.querySelector('.print-status').textContent.includes('已提交到系统队列')",
+        "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
       );
       if (calls.length !== beforeShared + 1 || calls.at(-1)!.pdfPages < 1)
         throw Error("Shared format print failed " + name);
@@ -796,7 +815,6 @@ const suite: Suite = async (c) => {
       "print can retry after callback failure",
       "document.querySelector('.print-status.submitted')?.textContent.includes('已提交到系统队列')",
     );
-    await c.click(resultPanel, ".toggle-print-options");
     await c.evaluate(resultPanel, `(()=>{
       const p=document.querySelector('[aria-label=打印纸张]');
       p.value='A5';p.dispatchEvent(new Event('change',{bubbles:true}));
@@ -819,6 +837,21 @@ const suite: Suite = async (c) => {
     await c.check(resultPanel,"removed tray fails without silently falling back",
       "document.querySelector('.print-status.failed')?.textContent.includes('失效')");
     if(printTestDriver.nativePrints.length!==beforeAuto+1)throw Error("Removed tray still reached print output");
+    const large=c.fixture("pdf-range-lifecycle-v1.pdf");
+    await rangeFixture(large);
+    const initial=c.program.previewResourceStats();
+    dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[large]})) as typeof dialog.showOpenDialog;
+    await c.click(resultPanel,".print-add-file");
+    await c.check(resultPanel,"large PDF paper preview renders from ranges",
+      "document.querySelector('.paper-caption')?.textContent.includes('4 页')&&document.querySelector('.paper-sheet canvas')?.width>0");
+    const delta=c.program.previewResourceStats().sourceBytesRead-initial.sourceBytesRead;
+    if(delta<=0 || delta>=16*1024*1024)throw Error("Unexpected range bytes: "+delta);
+    await c.click(resultPanel,".print-files li:first-child");
+    await c.check(resultPanel,"switching files restores the original PDF preview",
+      "document.querySelector('.paper-caption')?.textContent.includes('2 页')");
+    for(let i=0;i<50&&c.program.previewResourceStats().sourceSessions>initial.sourceSessions;i++)await c.pause(40);
+    if(c.program.previewResourceStats().sourceSessions>initial.sourceSessions)throw Error("Preview range session remained open");
+    c.pass("file switch released PDF ranges, bytes read "+delta);
     c.close(resultPanel);
     c.close(resultPreview);
     await c.pause(1700);

@@ -45,8 +45,8 @@ export function setupPrintWindow(
       const area = screen.getDisplayMatching(
         preview?.getBounds() || { x: 0, y: 0, width: 1, height: 1 },
       ).workArea;
-      const width = Math.min(760, area.width),
-        height = Math.min(880, area.height);
+      const width = Math.min(780, area.width),
+        height = Math.min(660, area.height);
       panel = new BrowserWindow({
         title: "PDF 打印设置",
         width,

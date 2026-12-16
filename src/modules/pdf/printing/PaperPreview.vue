@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, toRaw } from "vue";
-import { acquireCachedPdf } from "../core/docCache";
+import { acquireCachedPdf, releaseDoc } from "../core/docCache";
 import type { RenderTask } from "pdfjs-dist";
 import { pdfWork } from "../core/workQueue";
 import { availablePdfPixels, allocatePdfCanvas, releasePdfCanvas } from '../core/canvasPool';
@@ -18,25 +18,20 @@ const props = defineProps<{ file: PreviewFile; options: PdfPrintOptions }>();
 let drawChain: Promise<void> = Promise.resolve();
 const canvas = ref<HTMLCanvasElement>();
 const error = ref("");
+const pageCount = ref(0);
 let disposed = false;
 let releaseLease: (() => void) | undefined;
 let task: RenderTask | undefined;
 let revision = 0;
 let leasePromise: ReturnType<typeof acquireCachedPdf> | undefined;
+const lifetime = new AbortController();
+const readToken = crypto.randomUUID();
 let drawing=new AbortController();
 
 const paper = computed(() => paperSize(props.options));
-const scaleLabel = computed(
-  () =>
-    ({
-      fit: "适合纸张",
-      actual: "实际大小 100%",
-      shrink: "仅缩小",
-    })[props.options.scale || "fit"],
-);
 const label = computed(
   () =>
-    `${props.options.paper}${props.options.landscape ? " 横" : " 纵"} · ${scaleLabel.value}`,
+    `${props.options.paper} ${props.options.landscape ? "横向" : "纵向"} · ${Math.round(paper.value.width)} × ${Math.round(paper.value.height)} mm${pageCount.value > 0 ? ` · ${pageCount.value} 页` : ""}`,
 );
 
 function draw() {
@@ -52,9 +47,10 @@ async function drawNow(token: number,signal:AbortSignal) {
   error.value = "";
   try {
     if (!leasePromise) leasePromise = (async () => {
-      const source = await window.localPreview.loadPreview(toRaw(props.file));
+      const source = await window.localPreview.loadPreview(toRaw(props.file), readToken);
+      lifetime.signal.throwIfAborted();
       if (source.error) throw Error(source.error);
-      return acquireCachedPdf(props.file.id, source.bytes,{password:source.view?.pdfPassword||props.file.view?.pdfPassword});
+      return acquireCachedPdf(props.file.id, source.bytes,{password:source.view?.pdfPassword||props.file.view?.pdfPassword}, lifetime.signal, source.source, cause => { if (!disposed) error.value = cause.message; });
     })().then(lease => {
       if (disposed) lease.release();
       else releaseLease = lease.release;
@@ -62,6 +58,7 @@ async function drawNow(token: number,signal:AbortSignal) {
     }).catch(error => { leasePromise = undefined; throw error; });
     const { doc: pdf } = await leasePromise;
     if (disposed || token !== revision) return;
+    pageCount.value = pdf.numPages;
     const ranged = selectedPages(props.options.range || "", pdf.numPages);
     const pages = applyPageOrder(ranged, props.options.pageOrder || "forward");
     const pageNum = pages[0] || 1;
@@ -101,10 +98,13 @@ watch(
 onMounted(() => void draw());
 onBeforeUnmount(() => {
   disposed = true;
+  lifetime.abort();
+  void window.localPreview.cancelPreviewLoad(readToken).catch(()=>{});
   drawing.abort();
   revision++;
   task?.cancel();
   releaseLease?.();
+  releaseDoc(props.file.id);
   if (canvas.value) releasePdfCanvas(canvas.value);
 });
 </script>
@@ -112,6 +112,7 @@ onBeforeUnmount(() => {
   <div class="paper-layout-preview" :title="label">
     <div
       class="paper-sheet"
+      :class="{ mono: !props.options.color }"
       :style="{
         width: paper.width * 0.55 + 'px',
         height: paper.height * 0.55 + 'px',
