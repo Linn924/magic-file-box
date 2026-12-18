@@ -4,9 +4,9 @@ export type FileSourceKind = 'text' | 'csv' | 'xlsx' | 'docx' | 'pptx' | 'pdf' |
 export type FileSource = { kind: FileSourceKind; size: number };
 const text = new Set<string>(['txt','text','json','md','log','xml','js','ts','css','ini','yaml','yml','toml',...codeExtensions]);
 /** Routing thresholds choose a bounded reader, rather than rejecting the file. */
-export function fileSourceKind(ext: string, size: number): FileSourceKind | undefined {
+export function fileSourceKind(ext: string, size: number, mappedAsText = false): FileSourceKind | undefined {
   if(ext==='svg'&&size>4*1024*1024)return 'text';
-  if (text.has(ext) && size > 4*1024*1024) return 'text';
+  if ((text.has(ext) || mappedAsText) && size > 4*1024*1024) return 'text';
   if ((ext==='csv'||ext==='tsv') && size > 8*1024*1024) return 'csv';
   if (ext==='pdf' && size > 16*1024*1024) return 'pdf';
   if (['xlsx','docx','pptx'].includes(ext) && size > 24*1024*1024) return ext as FileSourceKind;

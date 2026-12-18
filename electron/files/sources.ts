@@ -4,8 +4,9 @@ import {Readable} from 'node:stream';
 import path from 'node:path';
 import {trusted} from '../security';
 import {canPreviewFile} from './transfers';
-import {selectedSourcePath} from './';
+import {selectedSourcePath, getLanguageMappings} from './';
 import {fileSourceKind,type SourceReader,type SourceInfo,type SourcePage,type SourceRequest,type RecordSource,type SourceArchive} from '@shared/fileSource';
+import {resolveLanguageMapping} from '@shared/languageMapping';
 import {imageSize,validateImageSize} from '@/modules/image/core/dimensions';
 
 type SourceProvidersModule = typeof import('./sourceProviders');
@@ -58,7 +59,7 @@ export function setupFileSources(){
       const file=selectedSourcePath(id),handle=await open(file,'r');if(source.closed){await handle.close();throw new DOMException('已取消读取。','AbortError');}source.handle=handle;openHandles++;
       const stat=await handle.stat(),signature=[stat.size,stat.mtimeMs,stat.ctimeMs,stat.ino,stat.dev].join(':');
       if(!stat.isFile()||!Number.isSafeInteger(stat.size))throw Error('请选择可读取的本机文件。');
-      const ext=path.extname(file).slice(1).toLowerCase(),kind=fileSourceKind(ext,Math.max(stat.size,64*1024*1024));
+      const ext=path.extname(file).slice(1).toLowerCase(),mappedAsText=resolveLanguageMapping(path.basename(file),getLanguageMappings()).kind==='rule',kind=fileSourceKind(ext,Math.max(stat.size,64*1024*1024),mappedAsText);
       if(!kind)throw Error('此格式暂不支持按需读取。');
       const reader:SourceReader={size:stat.size,ext,async read(offset,length,signal){
         source.controller.signal.throwIfAborted();signal.throwIfAborted();

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import '../styles/index.css';
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { PreviewProps } from '@/modules/types';
+import { defaults } from '@shared/settings';
+import { resolveLanguageMapping } from '@shared/languageMapping';
+import { appSettingsKey } from '@/composables/appContext';
 import RecordPreview from '@/components/preview/RecordPreview.vue';
 import ToolButton from '@/components/ui/ToolButton.vue';
 import PreviewPanel from '@/components/preview/PreviewPanel.vue';
@@ -9,6 +12,12 @@ import LogFindAll from './LogFindAll.vue';
 
 const props = defineProps<PreviewProps>();
 const emit = defineEmits<{ ready: []; error: [message: string] }>();
+const appSettings = inject(appSettingsKey, ref({ ...defaults }));
+const isLog = computed(() => {
+  const resolved = resolveLanguageMapping(props.file.name, appSettings.value.languageMappings);
+  if (resolved.kind === 'rule' || resolved.kind === 'builtin-text') return resolved.lang === 'log';
+  return props.file.ext === 'log';
+});
 const preview = ref<InstanceType<typeof RecordPreview>>();
 const searchInput = ref<HTMLInputElement>();
 const logFindAll = ref<InstanceType<typeof LogFindAll>>();
@@ -32,7 +41,7 @@ function openSearch() {
 
 function findKey(event: KeyboardEvent) {
   const root = preview.value?.$el as HTMLElement | undefined;
-  if (props.file.ext === 'log' && root?.clientWidth && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+  if (isLog.value && root?.clientWidth && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
     event.preventDefault();
     openSearch();
   }
@@ -73,12 +82,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', findKey));
     :file="file"
     :zoom="zoom"
     layout="text"
-    :case-sensitive="file.ext !== 'log'"
+    :case-sensitive="!isLog"
     notice="大文件按块读取原文；超长行分段显示，保留原行号。JSON 不自动格式化，Markdown 与代码不生成完整排版或语法高亮。日志可通过工具栏查找浮窗全文检索并定位匹配行；其他文本查找逐块扫描后续正文。"
     @ready="emit('ready')"
     @error="emit('error', $event)"
   >
-    <template v-if="file.ext === 'log'" #search="{ state, navigate }">
+    <template v-if="isLog" #search="{ state, navigate }">
       <Teleport :to="`[data-file-id='${file.id}'] .module-tools`" defer>
         <span class="text-tools filebar-inline" data-text-tools>
           <span class="preview-tool-group" data-text-group="query">
@@ -146,4 +155,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', findKey));
       </PreviewPanel>
     </template>
   </RecordPreview>
+  <Teleport v-if="!file.ext" :to="`[data-file-id='${file.id}'] .badge`" defer>
+    <span class="file-format-label">{{ isLog ? '日志' : '纯文本' }}</span>
+  </Teleport>
 </template>

@@ -25,13 +25,13 @@ import {DISPLAY_NAME} from '@shared/branding';
 import {windowTheme} from '@shared/windowTheme';
 import {applicationProfile} from './settings/profile';
 import { SettingsStore } from "./settings";
-import { preparePreviewFile, fileArguments, preparedFileCount,rememberPdfPassword,ownsPreparedFile,discardUnownedFiles } from "./files";
+import { preparePreviewFile, fileArguments, preparedFileCount,rememberPdfPassword,ownsPreparedFile,discardUnownedFiles,setLanguageMappingsProvider } from "./files";
 import { createLocalSession, protectWindow, trusted,setupExternalLinks } from "./security";
 import {
-  extensions,
   type PreviewFile,
   type Settings,
 } from "@shared/contracts";
+import { dialogExtensions } from "@shared/languageMapping";
 
 // Honor an explicit profile location (also used by packaged integration tests).
 export function previewResourceStats(){return {paths:preparedFileCount(),pdfWindows:pdfResourceStats().clients,...previewTaskStats(),...sourceStats()};}
@@ -288,6 +288,7 @@ export const ready = owner
       settings = new SettingsStore(
         path.join(app.getPath("userData"), "preferences.json"),
       );
+      setLanguageMappingsProvider(() => settings.get().languageMappings);
       // 原生窗口边框、标题栏和首帧背景先按已保存的软件配色设置，避免跟随系统主题闪烁。
       nativeTheme.themeSource = settings.get().theme;
       ipcMain.on('window:theme',event=>{
@@ -337,7 +338,7 @@ export const ready = owner
           title: "选择文件",
           properties: ["openFile", "multiSelections"],
           filters: [
-            { name: "支持的文件", extensions },
+            { name: "支持的文件", extensions: dialogExtensions(settings.get().languageMappings) },
             { name: "所有文件", extensions: ["*"] },
           ],
         };
@@ -355,7 +356,7 @@ export const ready = owner
           title: "打开文件",
           properties: ["openFile", "multiSelections"],
           filters: [
-            { name: "支持的文件", extensions },
+            { name: "支持的文件", extensions: dialogExtensions(settings.get().languageMappings) },
             { name: "所有文件", extensions: ["*"] },
           ],
         });

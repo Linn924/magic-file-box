@@ -9,6 +9,7 @@ import { provideNotificationPolicy } from '@/composables/useNotificationTimeout'
 
 const PreviewWorkspace = defineAsyncComponent(() => import('@/components/preview/PreviewWorkspace.vue'));
 const SettingsPanel = defineAsyncComponent(() => import('@/components/settings/SettingsPanel.vue'));
+const LanguageMappingDialog = defineAsyncComponent(() => import('@/components/settings/LanguageMappingDialog.vue'));
 
 const {
   isPreview,
@@ -22,6 +23,9 @@ const {
   settings,
   resolvedTheme,
   showSettings,
+  showLanguageMapping,
+  languageMappingDraft,
+  openLanguageMapping,
   error,
   dragging,
   tabStrip,
@@ -39,7 +43,7 @@ const {
   save,
   toggleTheme,
 } = useApplication();
-provideNotificationPolicy(() => showSettings.value || immersive.value || updateLocked.value);
+provideNotificationPolicy(() => showSettings.value || showLanguageMapping.value || immersive.value || updateLocked.value);
 </script>
 <template>
   <main
@@ -85,10 +89,18 @@ provideNotificationPolicy(() => showSettings.value || immersive.value || updateL
         :settings="settings"
         @close="showSettings = false"
         @change="save"
+        @manage-language-mappings="openLanguageMapping()"
       />
     </PopupTransition>
+    <LanguageMappingDialog
+      :open="showLanguageMapping"
+      :settings="settings"
+      :draft="languageMappingDraft"
+      @close="showLanguageMapping = false; languageMappingDraft = null"
+      @change="save"
+    />
   </main>
-  <NotificationStack :suppressed="showSettings || immersive || updateLocked">
+  <NotificationStack :suppressed="showSettings || showLanguageMapping || immersive || updateLocked">
     <div id="preview-notice-target" class="preview-notice-target"></div>
     <UpdateNoticeHost :suppressed="showSettings || immersive || updateLocked" />
   </NotificationStack>

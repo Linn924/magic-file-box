@@ -5,7 +5,7 @@ import UpdateCenter from '@/components/updates/UpdateCenter.vue';
 import ToolbarIcon from '@/components/ui/ToolbarIcon.vue';
 import {onBeforeUnmount, onMounted, ref} from 'vue';
 defineProps<{ settings: Settings }>();
-const emit = defineEmits<{ close: []; change: [value: Partial<Settings>] }>();
+const emit = defineEmits<{ close: []; change: [value: Partial<Settings>]; manageLanguageMappings: [] }>();
 const groups = [
   {id: 'appearance', label: '外观'},
   {id: 'windows', label: '窗口与文件'},
@@ -139,6 +139,10 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
                 <option value="tabs">一个窗口，标签切换</option>
                 <option value="windows">每个文件一个窗口</option>
               </select>
+            </div>
+            <div class="setting-row">
+              <label for="language-mapping-manage">语言映射</label>
+              <button id="language-mapping-manage" type="button" @click="emit('manageLanguageMappings')">管理规则</button>
             </div>
             <div class="setting-row">
               <label for="default-zoom">新文件默认缩放</label

@@ -2,9 +2,26 @@ import { open } from "node:fs/promises";
 import path from "node:path";
 import { previewError } from '@shared/previewError';
 import { randomUUID } from "node:crypto";
-import { extensions, type PreviewFile } from "@shared/contracts";
+import {
+  type PreviewFile,
+} from "@shared/contracts";
+import {
+  isSupportedFileName,
+  resolveLanguageMapping,
+  type LanguageMappingRule,
+} from "@shared/languageMapping";
 import { fileSourceKind } from '@shared/fileSource';
 import { imageSize } from '@/modules/image/core/dimensions';
+
+let languageMappingsProvider: () => readonly LanguageMappingRule[] = () => [];
+export function setLanguageMappingsProvider(
+  provider: () => readonly LanguageMappingRule[],
+) {
+  languageMappingsProvider = provider;
+}
+export function getLanguageMappings(): readonly LanguageMappingRule[] {
+  return languageMappingsProvider();
+}
 
 const selectedPaths = new Map<string, string>();
 type ReadTask = { promise: Promise<PreviewFile>; controller: AbortController; users: Set<symbol>; done: boolean };
@@ -49,8 +66,9 @@ async function openAndValidate(
     const stat = await handle.stat();
     file.size = stat.size;
     if (!stat.isFile()) throw new Error("请选择文件，暂不支持文件夹。");
-    if (!extensions.includes(file.ext)) throw new Error("暂不支持此文件格式。");
-    const kind = fileSourceKind(file.ext, stat.size);
+    const resolved = resolveLanguageMapping(file.name, languageMappingsProvider());
+    if (resolved.kind === 'unsupported') throw new Error("暂不支持此文件格式。");
+    const kind = fileSourceKind(file.ext, stat.size, resolved.kind === 'rule');
     file.source = kind ? { kind, size: stat.size } : undefined;
     if(['png','jpg','jpeg','gif','webp','bmp'].includes(file.ext)){
       const header=Buffer.alloc(Math.min(stat.size,1024*1024));await handle.read(header,0,header.length,0);
@@ -174,10 +192,13 @@ export async function readPreviewFile(filePath: string, signal?:AbortSignal): Pr
   return file;
 }
 
-export function fileArguments(args: string[]): string[] {
+export function fileArguments(
+  args: string[],
+  rules: readonly LanguageMappingRule[] = languageMappingsProvider(),
+): string[] {
   return args.filter(
     (arg) =>
       path.isAbsolute(arg) &&
-      extensions.includes(path.extname(arg).slice(1).toLowerCase()),
+      isSupportedFileName(path.basename(arg), rules),
   );
 }

@@ -1,6 +1,8 @@
 import { app, dialog } from "electron";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { installBackgroundTestWindows } from "./backgroundWindow";
+installBackgroundTestWindows(app);
 const profile = path.resolve("work/test-profiles/quit-" + process.pid);
 mkdirSync(profile, { recursive: true });
 app.setPath("userData", profile);

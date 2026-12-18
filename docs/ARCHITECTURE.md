@@ -64,7 +64,7 @@ electron/main.ts 仍持有应用和窗口的总调度，并非所有窗口逻辑
 | [components/app](../src/components/app) | HomeView、TabStrip 及其入口；首页提供右上角悬浮主题切换与设置入口、拖放区及 `Ctrl+O`/`Ctrl+,` 快捷键；标签栏负责几何测量、真实滚动和事件转发 |
 | [components/ui](../src/components/ui) | ToolButton、ToolbarIcon 等基础控件，供各格式复用 |
 | [components/preview](../src/components/preview) | PreviewTab、缩放/适配/页码和 PreviewPanel 浮窗；PreviewTab 负责模块选择与加载 |
-| [components/settings](../src/components/settings) | 外观、窗口与文件、软件更新三组偏好 |
+| [components/settings](../src/components/settings) | 外观、窗口与文件、软件更新三组偏好，以及独立居中弹窗 LanguageMappingDialog |
 | [components/updates](../src/components/updates) | 更新中心和通知界面 |
 | [components/printing](../src/components/printing) | 通用打印面板、参数、队列状态、错误提示和打印宿主 |
 | [useApplication](../src/composables/useApplication.ts) | 当前文件会话、活动标签、键盘、拖放、打开/关闭和窗口移交订阅 |
@@ -72,7 +72,7 @@ electron/main.ts 仍持有应用和窗口的总调度，并非所有窗口逻辑
 | [services](../src/services) | 文件字节 LRU 缓存；预览驻留与释放 |
 | [types](../src/types) | desktop.d.ts 声明 Window.localPreview，printing.ts 定义渲染器生命周期 |
 
-共用契约按 [files.ts](../shared/files.ts)、[settings.ts](../shared/settings.ts)、[formats.ts](../shared/formats.ts)、[bridge.ts](../shared/bridge.ts) 拆分。[contracts.ts](../shared/contracts.ts) 保留公开聚合入口；打印和更新有各自的契约文件。shared 不包含 Vue 组件，也不承担格式解析。
+共用契约按 [files.ts](../shared/files.ts)、[settings.ts](../shared/settings.ts)、[formats.ts](../shared/formats.ts)、[languageMapping.ts](../shared/languageMapping.ts)、[bridge.ts](../shared/bridge.ts) 拆分。[contracts.ts](../shared/contracts.ts) 保留公开聚合入口；打印和更新有各自的契约文件。shared 不包含 Vue 组件，也不承担格式解析。语言映射规则保存于 `settings.languageMappings`（仅规则与覆盖标记，不记录路径），单标签临时切换保存在内存 `file.view.text.language`，`PreviewNotices` 支持带操作按钮的冗余规则清理提示。
 
 ## 依赖关系与路径解析
 

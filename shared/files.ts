@@ -21,7 +21,7 @@ export interface PreviewFile {
     /** Session-only physical page and row progress; survives automatic regrouping. */
     pdfReading?: {page:number;fraction:number};
     image?: {rotate:0|90|180|270;originalPixels:boolean};
-    text?: {folded:number[]};
+    text?: {folded:number[];language?:import('./languageMapping').LanguageId};
     markdownAnchor?:string;
     markdown?:{source:boolean;outline:boolean};
     /** Dismissed preview messages, scoped to this in-memory file session. */

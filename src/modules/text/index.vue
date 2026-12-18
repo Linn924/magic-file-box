@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import "./styles/index.css";
-import { computed, ref, shallowRef, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
+import { computed, inject, ref, shallowRef, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import type { PreviewProps } from "@/modules/types";
+import { defaults } from '@shared/settings';
+import { BUILTIN_TEXT_EXTENSION_LANG, LANGUAGE_NAMES, resolveLanguageMapping, type LanguageId } from '@shared/languageMapping';
+import { appSettingsKey, openLanguageMappingKey } from '@/composables/appContext';
 import { usePreview } from "./composables/usePreview";
 import { createSafeResizeObserver } from "@/utils/safeResizeObserver";
 import {renderTextLine,renderSyntaxLine} from './core/highlight';
@@ -14,6 +17,7 @@ import ToolButton from '@/components/ui/ToolButton.vue';
 import PreviewPanel from '@/components/preview/PreviewPanel.vue';
 import MarkdownView from './components/MarkdownView.vue';
 import MarkdownOutline from './components/MarkdownOutline.vue';
+import LanguagePopover from './components/LanguagePopover.vue';
 import {usePreviewNotice} from '@/composables/usePreviewNotice';
 import LogFindAll from './components/LogFindAll.vue';
 import type {LogMatchLine} from './core/logSearch';
@@ -23,11 +27,45 @@ const emit = defineEmits<{
   error: [message: string];
   "update:zoom": [value: number];
 }>();
-const { pane, encoding, raw, pretty, invalidJson } = usePreview(
+const appSettings = inject(appSettingsKey, ref({ ...defaults }));
+const openLanguageMapping = inject(openLanguageMappingKey, () => {});
+const resolvedMapping = computed(() =>
+  resolveLanguageMapping(props.file.name, appSettings.value.languageMappings),
+);
+const defaultLang = computed<LanguageId>(() =>
+  resolvedMapping.value.kind === 'rule' || resolvedMapping.value.kind === 'builtin-text'
+    ? resolvedMapping.value.lang
+    : 'plain',
+);
+const tempLang = ref<LanguageId | undefined>(props.file.view?.text?.language);
+const effectiveLang = computed<LanguageId>(() => tempLang.value ?? defaultLang.value);
+const isTemporaryLang = computed(() => tempLang.value !== undefined && tempLang.value !== defaultLang.value);
+const sourceLabel = computed(() => {
+  if (isTemporaryLang.value) return '当前标签临时切换';
+  const r = resolvedMapping.value;
+  if (r.kind === 'rule') return `${r.matchType === 'exact' ? '精确规则' : '通配符规则'} ${r.rule.pattern}`;
+  if (r.kind === 'builtin-text') return `内置默认 (.${r.ext})`;
+  return '纯文本';
+});
+function selectLanguage(lang: LanguageId) {
+  tempLang.value = lang === defaultLang.value ? undefined : lang;
+}
+function resetLanguage() {
+  tempLang.value = undefined;
+}
+const { pane, encoding, raw, pretty, invalidJson, possibleBinary } = usePreview(
   props,
   emit,
+  effectiveLang,
 );
 usePreviewNotice('json-format',()=>invalidJson.value?'JSON 格式不完整，按原始文本显示。':'');
+usePreviewNotice('binary-content', () =>
+  resolvedMapping.value.kind === 'rule' &&
+  !BUILTIN_TEXT_EXTENSION_LANG[props.file.ext] &&
+  possibleBinary.value
+    ? '该文件可能包含二进制内容，当前按文本只读显示，部分字符可能无法正常阅读。'
+    : '',
+);
 const linkError=ref('');
 const mdReader=ref<InstanceType<typeof MarkdownView>>();
 const sourceMode=ref(props.file.view?.markdown?.source??false),showOutline=ref(props.file.view?.markdown?.outline??false);
@@ -45,11 +83,13 @@ watch(showGo,async value=>{if(value){goError.value='';await nextTick();goInput.v
 watch(showSearch, async value => { if (value) { await nextTick(); searchInput.value?.focus({preventScroll:true}); } else query.value=''; });
 function findKey(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&pane.value?.clientWidth){if(event.key.toLowerCase()==='f'){event.preventDefault();showSearch.value=true;void nextTick(()=>searchInput.value?.focus({preventScroll:true}));}else if(event.key.toLowerCase()==='g'&&!showHtml.value){event.preventDefault();showGo.value=true;}}}
 const lines = computed(() => (pretty.value || "").split("\n"));
-const showHtml = computed(() => props.file.ext === 'md' && !sourceMode.value);
-const syntaxText=computed(()=>props.file.ext==='md'&&!sourceMode.value?'':pretty.value);
+const isMarkdown = computed(() => effectiveLang.value === 'markdown');
+const isLog = computed(() => effectiveLang.value === 'log');
+const showHtml = computed(() => isMarkdown.value && !sourceMode.value);
+const syntaxText = computed(() => (isMarkdown.value && !sourceMode.value ? '' : pretty.value));
 function sourcePosition(force=false){const root=textScroll.value;if(!root?.clientHeight)return ()=>{};const top=root.getBoundingClientRect().top,node=Array.from(root.querySelectorAll<HTMLElement>('.text-line')).find(n=>n.getBoundingClientRect().bottom>top),before=root.scrollTop,offset=node?node.getBoundingClientRect().top-top:0;return ()=>{if((force||root.scrollTop===before)&&node?.isConnected)root.scrollTop+=node.getBoundingClientRect().top-root.getBoundingClientRect().top-offset;};}
-const syntax=useSyntax(props.file.id,syntaxText,props.file.ext,sourcePosition);
-const folds=computed(()=>codeFolds(lines.value,syntax.data.value,syntax.lang));
+const syntax=useSyntax(props.file.id,syntaxText,effectiveLang,sourcePosition);
+const folds=computed(()=>codeFolds(lines.value,syntax.data.value,syntax.lang.value));
 const folded=ref(new Set(props.file.view?.text?.folded??[]));
 const foldByLine=computed(()=>new Map(folds.value.map(range=>[range.start,range])));
 const visibleLineNumbers=computed(()=>{
@@ -59,7 +99,14 @@ const visibleLineNumbers=computed(()=>{
 });
 const visiblePositions=computed(()=>folds.value.some(range=>folded.value.has(range.start))?new Map(visibleLineNumbers.value.map((line,i)=>[line,i])):undefined);
 function linePosition(line:number){return visiblePositions.value?visiblePositions.value.get(line):line>=0&&line<lines.value.length?line:undefined;}
-watch(folded,value=>{props.file.view??={zoom:props.zoom,scroll:[]};props.file.view.text={folded:[...value]};},{flush:'sync'});
+watch([folded, tempLang], ([foldedValue, langValue]) => {
+  props.file.view ??= { zoom: props.zoom, scroll: [] };
+  props.file.view.text = { folded: [...foldedValue], ...(langValue ? { language: langValue } : {}) };
+}, { flush: 'sync' });
+watch(effectiveLang, () => {
+  folded.value = new Set();
+  jumpedLine.value = -1;
+});
 function toggleFold(line:number){const next=new Set(folded.value);if(next.has(line))next.delete(line);else next.add(line);folded.value=next;}
 function openLine(line:number){const next=new Set(folded.value);for(const range of folds.value)if(range.start<line&&range.end>=line)next.delete(range.start);if(next.size!==folded.value.size)folded.value=next;}
 watch(encoding,()=>{folded.value=new Set();jumpedLine.value=-1;});
@@ -229,9 +276,17 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
   <section ref="pane" class="text" data-code-appearance>
     <Teleport :to="`[data-file-id='${props.file.id}'] .module-tools`" defer>
       <span class="text-tools filebar-inline" data-text-tools>
-        <span v-if="file.ext==='md'" class="preview-tool-group" data-text-group="reading"><ToolButton class="md-outline-toggle" icon="navigation" title="显示 / 隐藏标题目录" :pressed="showOutline" :disabled="sourceMode" @click="showOutline=!showOutline" /><ToolButton class="md-source-toggle" :icon="sourceMode?'preview':'code'" :title="sourceMode?'查看 Markdown 排版':'查看 Markdown 源码'" :pressed="sourceMode" @click="toggleSource" /></span>
+        <span v-if="isMarkdown" class="preview-tool-group" data-text-group="reading"><ToolButton class="md-outline-toggle" icon="navigation" title="显示 / 隐藏标题目录" :pressed="showOutline" :disabled="sourceMode" @click="showOutline=!showOutline" /><ToolButton class="md-source-toggle" :icon="sourceMode?'preview':'code'" :title="sourceMode?'查看 Markdown 排版':'查看 Markdown 源码'" :pressed="sourceMode" @click="toggleSource" /></span>
         <span class="preview-tool-group" data-text-group="query"><ToolButton class="text-search-toggle" icon="search" :pressed="showSearch" :aria-expanded="showSearch" aria-haspopup="dialog" :title="showSearch?'收起查找窗口':'查找文本内容（Ctrl+F）'" @click="showSearch=!showSearch" /><ToolButton class="text-lines-toggle" icon="lines" :pressed="!showHtml&&showLines" :disabled="showHtml" :title="showHtml?'Markdown 排版预览不显示行号':'显示 / 隐藏行号'" @click="showLines=!showLines" /></span>
         <span v-if="!showHtml" class="preview-tool-group" data-text-group="navigation"><ToolButton class="text-go-toggle" icon="jump" title="跳转到行（Ctrl+G）" :pressed="showGo" @click="showGo=!showGo"/></span>
+        <LanguagePopover
+          :lang="effectiveLang"
+          :is-temporary="isTemporaryLang"
+          :source-label="sourceLabel"
+          @select="selectLanguage"
+          @reset="resetLanguage"
+          @manage="openLanguageMapping()"
+        />
         <label class="tool-field" title="文本编码"
           >
           <select v-model="encoding" aria-label="文本编码" title="文本编码">
@@ -253,12 +308,12 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
           class="text-search-input"
           aria-label="搜索文本"
           placeholder="搜索"
-          :maxlength="file.ext==='log'?256:undefined"
+          :maxlength="isLog?256:undefined"
           @keydown.enter="searchKey"
         />
         <ToolButton icon="clear" title="清除搜索" :disabled="!query" @click="query=''" /></div>
         <div class="query-results"><span class="text-search-count" aria-live="polite">{{searching?'搜索中…':query.trim()?(matchCount?(matchIndex+1)+' / '+matchCount+' 处匹配':'0 处匹配'):'输入内容开始查找'}}</span><ToolButton class="text-find-previous" :class="{'md-find-previous':showHtml}" icon="up" title="上一处匹配（Shift+Enter）" :disabled="!matchCount" @click="findNext(-1)"/><ToolButton class="text-find-next" :class="{'md-find-next':showHtml}" icon="down" title="下一处匹配（Enter）" :disabled="!matchCount" @click="findNext(1)"/></div>
-        <LogFindAll v-if="file.ext==='log'&&showSearch" :file="file" :query="query" :encoding="encoding" :lines="lines" :disabled="searching" @select="selectLogLine"/>
+        <LogFindAll v-if="isLog&&showSearch" :file="file" :query="query" :encoding="encoding" :lines="lines" :disabled="searching" @select="selectLogLine"/>
       </div>
     </PreviewPanel>
     <p v-if="linkError" class="notice" role="alert">{{linkError}}</p>
@@ -307,7 +362,7 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
       </div>
     </div>
     </div>
-    <Teleport v-if="syntax.lang" :to="`[data-file-id='${file.id}'] .badge`" defer><span class="file-format-label">{{languageNames[syntax.lang]}}</span></Teleport>
+    <Teleport v-if="syntax.lang.value || !file.ext" :to="`[data-file-id='${file.id}'] .badge`" defer><span class="file-format-label">{{syntax.lang.value ? languageNames[syntax.lang.value] : LANGUAGE_NAMES[effectiveLang]}}</span></Teleport>
     <Teleport :to="`[data-file-id='${file.id}'] .file-details`" defer><span class="text-counts" :title="raw.length.toLocaleString()+' 字 · '+lines.length.toLocaleString()+' 行'">{{raw.length.toLocaleString()}} 字 · {{lines.length.toLocaleString()}} 行</span><span :title="syntax.status.value" class="syntax-status">{{syntax.status.value}}</span></Teleport>
   </section>
 </template>

@@ -10,6 +10,7 @@ const index = args.indexOf("--suite");
 const selected = (index < 0 ? "all" : args[index + 1] || "").split(",");
 const names = [
   "core",
+  "languagemapping",
   "controls",
   "notices",
   "notificationprefs",
@@ -84,8 +85,10 @@ if(selected.includes('directopen')){
 }
 if(selected.includes('all'))run(process.execPath,['--import','tsx','tests/directOpen.ts']);
 if(selected.some(name=>['loading','tablifecycle','all'].includes(name)))run(process.execPath,['--import','tsx','tests/previewResidencyUnit.ts']);
-if (selected.some(name => !['pdfoutline','pdfdest','pdfsources','pdflinks','pdfimmersive','texttools','imagetools'].includes(name)))
+if (selected.some(name => !['pdfoutline','pdfdest','pdfsources','pdflinks','pdfimmersive','texttools','imagetools'].includes(name))) {
   run(process.execPath, ["--import", "tsx", "tests/unit.ts"]);
+  run(process.execPath, ["--import", "tsx", "tests/languageMappingUnit.ts"]);
+}
 if(selected.includes('pdfdest')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/pdf/tests/outlineTitleUnit.ts']);
 if(selected.includes('pdfsearchisolation'))run(process.execPath,['--import','tsx','src/modules/pdf/tests/searchMemory.ts']);
 if(selected.includes('pdfdest')||selected.includes('pdflinks')||selected.includes('pdfenhancements')||selected.includes('all'))run(process.execPath,['--import','tsx','src/modules/pdf/tests/destinationUnit.ts']);

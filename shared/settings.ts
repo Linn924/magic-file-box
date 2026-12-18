@@ -1,3 +1,5 @@
+import { normalizeLanguageMappings, type LanguageMappingRule } from './languageMapping';
+
 export type Theme = 'light' | 'dark' | 'system';
 export interface Settings {
   theme: Theme;
@@ -9,6 +11,7 @@ export interface Settings {
   maximizePreview: boolean;
   checkUpdatesOnStart: boolean;
   codePreset: 'default' | 'soft' | 'contrast';
+  languageMappings: LanguageMappingRule[];
 }
 export const defaults: Settings = {
   theme: 'light',
@@ -20,6 +23,7 @@ export const defaults: Settings = {
   maximizePreview: true,
   checkUpdatesOnStart: true,
   codePreset: 'default',
+  languageMappings: [],
 };
 export function normalizeSettings(input: Partial<Settings> = {}, base: Settings = defaults): Settings {
   return {
@@ -41,5 +45,9 @@ export function normalizeSettings(input: Partial<Settings> = {}, base: Settings 
     codePreset: ['default', 'soft', 'contrast'].includes(input.codePreset ?? '')
       ? input.codePreset!
       : base.codePreset,
+    languageMappings:
+      input.languageMappings !== undefined
+        ? normalizeLanguageMappings(input.languageMappings)
+        : normalizeLanguageMappings(base.languageMappings),
   };
 }

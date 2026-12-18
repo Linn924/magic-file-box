@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, watch, computed, provide, onMounted, onBeforeUnmount } from "vue";
+import { ref, nextTick, watch, computed, provide, inject, onMounted, onBeforeUnmount } from "vue";
 import { getPreviewModule } from "@/modules";
 import FitControl from "./FitControl.vue";
 import type { FitMode } from "@/utils/fit";
@@ -8,8 +8,11 @@ import ZoomControl from "./ZoomControl.vue";
 import ToolButton from '@/components/ui/ToolButton.vue';
 import {fileSize} from '@/utils/formatters';
 import type {PreviewFile} from '@shared/files';
+import { defaults } from '@shared/settings';
+import { LANGUAGE_NAMES, resolveLanguageMapping } from '@shared/languageMapping';
+import { appSettingsKey, openLanguageMappingKey, saveSettingsKey } from '@/composables/appContext';
 import { usePreviewLoad } from '@/composables/usePreviewLoad';
-import {usePreviewNoticeHost} from '@/composables/usePreviewNotice';
+import {usePreviewNotice, usePreviewNoticeHost} from '@/composables/usePreviewNotice';
 import PreviewNotices from './PreviewNotices.vue';
 import PopupTransition from '@/components/ui/PopupTransition.vue';
 import type {PreviewLoadingState} from './loadingCard';
@@ -22,8 +25,82 @@ const props = defineProps<{
   active?: boolean;
 }>();
 const emit = defineEmits<{registerLoading: [state: PreviewLoadingState | null]}>();
+const appSettings = inject(appSettingsKey, ref({ ...defaults }));
+const saveSettings = inject(saveSettingsKey, async () => {});
+const openLanguageMapping = inject(openLanguageMappingKey, () => {});
 const previewBody = ref<HTMLElement>();
-const {messages:notices,dismiss:dismissNotices}=usePreviewNoticeHost(props.file);
+const {items:notices,dismiss:dismissNotices,reporter:noticeReporter}=usePreviewNoticeHost(props.file);
+const resolvedMapping = computed(() =>
+  resolveLanguageMapping(props.file.name, appSettings.value.languageMappings),
+);
+
+function removeMappedRule(pattern: string, clearTemp = false) {
+  const next = appSettings.value.languageMappings.filter(
+    (rule) => rule.pattern.toLowerCase() !== pattern.toLowerCase(),
+  );
+  if (clearTemp && props.file.view?.text) {
+    delete props.file.view.text.language;
+  }
+  void saveSettings({ languageMappings: next });
+}
+
+function keepMappedRule(pattern: string) {
+  const next = appSettings.value.languageMappings.map((rule) =>
+    rule.pattern.toLowerCase() === pattern.toLowerCase()
+      ? { ...rule, overrodeBuiltinOnCreate: true }
+      : rule,
+  );
+  void saveSettings({ languageMappings: next });
+}
+
+usePreviewNotice('language-mapping-native', () => {
+  const notice = resolvedMapping.value.redundantNotice;
+  if (!notice) return '';
+  if (notice.kind === 'text-upgrade') {
+    return {
+      text: `当前打开的 .${notice.ext} 文件软件已原生支持（${notice.nativeLabel}），目前仍按您此前配置的映射「${notice.rule.pattern} → ${LANGUAGE_NAMES[notice.rule.lang]}」显示，可以删除此映射以使用原生支持。`,
+      actions: notice.canSafeDelete
+        ? [
+            {
+              label: '删除映射并改用原生支持',
+              primary: true,
+              onClick: () => removeMappedRule(notice.rule.pattern, true),
+            },
+            {
+              label: '保留现有映射',
+              onClick: () => keepMappedRule(notice.rule.pattern),
+            },
+          ]
+        : [
+            {
+              label: '打开规则管理',
+              onClick: () => openLanguageMapping(),
+            },
+          ],
+    };
+  }
+  if (notice.kind === 'dedicated-single') {
+    return {
+      text: `当前 .${notice.ext} 文件已使用原生「${notice.viewerLabel}」打开，此前配置的映射「${notice.rule.pattern}」已不再需要，可以删除。`,
+      actions: [
+        {
+          label: '删除该映射',
+          primary: true,
+          onClick: () => removeMappedRule(notice.rule.pattern),
+        },
+      ],
+    };
+  }
+  return {
+    text: `当前文件已按原生「${notice.viewerLabel}」打开。通配符规则「${notice.rule.pattern}」也会命中此后缀，为免误伤其他文件不自动删除，可按需进入规则管理检查。`,
+    actions: [
+      {
+        label: '打开规则管理',
+        onClick: () => openLanguageMapping(),
+      },
+    ],
+  };
+}, noticeReporter);
 function dismissNotice(){
   const restore=document.activeElement?.closest('.preview-notice');
   dismissNotices();
@@ -58,7 +135,12 @@ onBeforeUnmount(()=>{
  void module.value?.closeFile?.(props.file.id);
 });
 const module = computed(
-  () => getPreviewModule(props.file.ext) as PreviewModule | undefined,
+  () =>
+    getPreviewModule(
+      props.file.ext,
+      props.file.name,
+      appSettings.value.languageMappings,
+    ) as PreviewModule | undefined,
 );
 props.file.view ??= { zoom: props.initialZoom, scroll: [] };
 const fitMode = ref<FitMode>(props.file.view.fit ?? "original");
@@ -126,7 +208,7 @@ async function loaded() {
   <section class="preview-tab" :data-file-id="file.id">
     <!-- Plan B: identity strip (type · name · size) -->
     <div class="filebar idbar">
-      <span class="badge" aria-label="文件格式"><span class="file-extension">{{ file.ext.toUpperCase() }}</span></span>
+      <span class="badge" aria-label="文件格式"><span class="file-extension">{{ file.ext ? file.ext.toUpperCase() : 'FILE' }}</span></span>
       <div class="filename">
         <strong :title="file.name">{{ file.name }}</strong>
       </div>
@@ -145,7 +227,7 @@ async function loaded() {
       <ToolButton class="immersive-toggle" icon="fullscreen" :title="immersive ? '退出全屏（Esc）' : '沉浸阅读（F11）'" :pressed="immersive" @click="toggleFullscreen" />
     </div>
     <div class="floating-tools"></div>
-    <Teleport to="#preview-notice-target" defer><PopupTransition notice><PreviewNotices v-if="active && phase==='ready' && !error && notices.length" :file-name="file.name" :messages="notices" @dismiss="dismissNotice"/></PopupTransition></Teleport>
+    <Teleport to="#preview-notice-target" defer><PopupTransition notice><PreviewNotices v-if="active && phase==='ready' && !error && notices.length" :file-name="file.name" :items="notices" @dismiss="dismissNotice"/></PopupTransition></Teleport>
     <div ref="previewBody" class="preview-body" tabindex="-1" :aria-busy="busy && phase !== 'password'" :data-load-phase="phase">
       <div v-if="error" class="error" role="alert">
         <strong>暂时无法预览</strong>

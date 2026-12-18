@@ -1,8 +1,14 @@
 import {onMounted, onBeforeUnmount, provide, ref, shallowRef, nextTick} from 'vue';
 import {useImmersive} from './useImmersive';
 import {useUpdateRestart} from './useUpdateRestart';
-import {useAppSettings} from './useAppSettings';
-import {removeHomeStartup} from '@/services/startup';
+import { useAppSettings } from './useAppSettings';
+import {
+  appSettingsKey,
+  openLanguageMappingKey,
+  saveSettingsKey,
+  type LanguageMappingDraft,
+} from './appContext';
+import { removeHomeStartup } from '@/services/startup';
 import type {PreviewFile} from '@shared/files';
 import type {TabStripHandle} from '@/components/app/types';
 
@@ -16,6 +22,8 @@ export function useApplication() {
   const updateLocked=useUpdateRestart();
   const active = ref("");
   const showSettings = ref(false);
+  const showLanguageMapping = ref(false);
+  const languageMappingDraft = ref<LanguageMappingDraft | null>(null);
   const error = ref("");
   const dragging = ref(false);
   let dragDepth = 0;
@@ -27,6 +35,13 @@ export function useApplication() {
   function toggleTheme() {
     void save({ theme: resolvedTheme.value === "dark" ? "light" : "dark" });
   }
+  function openLanguageMapping(draft?: LanguageMappingDraft) {
+    languageMappingDraft.value = draft ?? null;
+    showLanguageMapping.value = true;
+  }
+  provide(appSettingsKey, settings);
+  provide(saveSettingsKey, save);
+  provide(openLanguageMappingKey, openLanguageMapping);
   /** Next active-tab scroll policy: center for wheel, nearest for click/close. */
   let tabAlignMode: "center" | "nearest" = "nearest";
   provide("previewFiles", files);
@@ -206,7 +221,7 @@ export function useApplication() {
       event.preventDefault();
       showSettings.value = true;
     } else if (event.key === "Escape") {
-      showSettings.value = false;
+      if (!showLanguageMapping.value) showSettings.value = false;
     }
   }
   onMounted(async () => {
@@ -263,6 +278,6 @@ export function useApplication() {
   });
 
   function endDrag() { draggedTab = ""; }
-  return {isPreview, waitingForFiles, openingFileId, previewOpenedAt, immersive, files, active, updateLocked, settings, resolvedTheme, showSettings, error, dragging, tabStrip, select, openFiles, enter, leave, drop, startDrag, endDrag, dropTab, closeTab, selectTab, onTabsWheel, save, toggleTheme};
+  return {isPreview, waitingForFiles, openingFileId, previewOpenedAt, immersive, files, active, updateLocked, settings, resolvedTheme, showSettings, showLanguageMapping, languageMappingDraft, openLanguageMapping, error, dragging, tabStrip, select, openFiles, enter, leave, drop, startDrag, endDrag, dropTab, closeTab, selectTab, onTabsWheel, save, toggleTheme};
 
 }

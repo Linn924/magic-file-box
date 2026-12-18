@@ -42,7 +42,7 @@ npm test -- --skip-build --suite pdfspread,pdf,pdfenhancements,pdfchain,printing
 
 | 修改位置/行为                                     | 对应套件                              | 原因                                    |
 | ------------------------------------------------- | ------------------------------------- | --------------------------------------- |
-| modules/text                                      | text；语法变更加 syntax；外观加 appearance,core | 编码、JSON、Markdown、语法、偏好及文本缩放 |
+| 文本/代码 | text、textsearch、syntax、appearance、languagemapping | 编码、JSON、Markdown、语法、语言映射及临时切换 |
 | modules/image                                     | image                                 | 解码、适配与缩放                        |
 | modules/excel                                     | excel、excelbackground、excelsources       | 格式化、合并区域、Sheet、虚拟滚动、列宽、查找、临时筛选与复制 |
 | modules/word                                      | word                                  | DOC/DOCX、表格、分页和缩放              |

@@ -8,7 +8,7 @@ const suite:Suite=async c=>{
   const selector='.preview-notice';
   const visible="!!document.querySelector('.preview-notice')";
   async function idle(win:BrowserWindow){
-    win.show();win.focus();win.webContents.sendInputEvent({type:'mouseMove',x:5,y:5});
+    win.showInactive();win.webContents.sendInputEvent({type:'mouseMove',x:5,y:5});
     await c.evaluate(win,"document.activeElement?.blur()");
     await c.check(win,'notification window is visible without hover or focus',"document.visibilityState==='visible'&&![...document.querySelectorAll('.preview-notice,.update-notice')].some(el=>el.matches(':hover,:focus-within'))");
   }

@@ -266,6 +266,24 @@ html[data-theme="dark"] .text-hit {
 .text .syntax-token{color:var(--syntax-light);font-style:var(--syntax-l-italic);font-weight:var(--syntax-l-weight);text-decoration:var(--syntax-l-line)}
 html[data-theme="dark"] .text .syntax-token{color:var(--syntax-dark);font-style:var(--syntax-d-italic);font-weight:var(--syntax-d-weight);text-decoration:var(--syntax-d-line)}
 .syntax-status{margin-left:auto;color:var(--muted);font-size:12px}
+.text-lang-toggle{display:inline-flex;align-items:center;gap:4px;height:28px;max-width:124px;padding:0 7px;border:1px solid var(--field-border);border-radius:6px;background-color:var(--field-bg);color:var(--field-text);font-size:12px;line-height:1}
+.text-lang-toggle:hover{border-color:var(--accent);background-color:var(--field-bg)}
+.text-lang-toggle.is-temp{border-color:var(--active-border);background:var(--active-bg);color:var(--accent);font-weight:600}
+.text-lang-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.text-lang-temp{flex-shrink:0;font-size:10px;padding:1px 4px;border-radius:4px;background:var(--panel);color:var(--accent);border:1px solid var(--active-border);line-height:1.2}
+.text-lang-caret{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.75}
+.text-lang-caret svg{display:block;width:12px;height:12px}
+.text-lang-popover{position:fixed;z-index:120;width:246px;display:flex;flex-direction:column;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;box-shadow:0 8px 26px rgb(0 0 0 / 22%);overflow:hidden}
+.text-lang-pop-head{padding:8px 10px;background:var(--well);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.text-lang-pop-meta{font-size:11.5px;color:var(--muted);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.text-lang-pop-search{width:100%;height:26px !important;font-size:12px;padding:0 7px}
+.text-lang-pop-list{max-height:208px;overflow-y:auto;overscroll-behavior:contain;padding:4px}
+.text-lang-opt{width:100%;height:28px;justify-content:space-between;padding:0 8px;border:0;border-radius:4px;background:transparent;font-size:12.5px}
+.text-lang-opt:hover{background:var(--hover-bg)}
+.text-lang-opt.is-selected{background:var(--active-bg);color:var(--accent);font-weight:600}
+.text-lang-pop-empty{margin:0;padding:12px 8px;text-align:center;font-size:12px;color:var(--muted)}
+.text-lang-pop-foot{padding:6px 8px;border-top:1px solid var(--line);background:var(--well);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.text-lang-pop-foot button{height:24px;min-width:24px;padding:0 8px;font-size:12px}
 
 /* Built-in palettes apply to source and Markdown code only. */
 html:is([data-code-preset="soft"],[data-code-preset="contrast"]) .text[data-code-appearance] :is(.line-body,.markdown pre>code,.syntax-token:not(.tok-kw,.tok-str,.tok-cmt,.tok-num,.tok-fn,.tok-type,.tok-key)) { color: var(--preset-foreground); }

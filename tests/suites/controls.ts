@@ -68,7 +68,7 @@ const suite:Suite=async c=>{
     await c.click(home,'[aria-label=关闭设置]');await c.check(home,'settings closed before tooltip check',"!document.querySelector('.modal-backdrop')");
     const tipDbg=home.webContents.debugger;tipDbg.attach('1.3');
     try{
-      home.show();home.focus();
+      home.showInactive();
       const btnRect=await c.evaluate<{x:number;y:number}>(home,"(()=>{const r=document.querySelector('.settings-button').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
       await tipDbg.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:btnRect.x,y:btnRect.y});
       await c.check(home,'hovering button shows borderless custom tooltip without outline',"(()=>{const tip=document.querySelector('.app-tooltip.is-visible');if(!tip)return false;const s=getComputedStyle(tip);return tip.textContent.includes('设置')&&s.outlineStyle==='none'&&s.borderTopWidth==='0px'})()");

@@ -8,6 +8,7 @@ import immersive,{pdfImmersive} from "./suites/immersive";
 import nonpdfprinting from "./suites/nonpdfprinting";
 import printing from "@/modules/pdf/tests/printing";
 import core from "./suites/core";
+import languagemapping from "./suites/languageMapping";
 import controls from './suites/controls';
 import loading from './suites/previewLoading';
 import excelbackground from '@/modules/excel/tests/background';
@@ -51,6 +52,8 @@ import {installUpdateTestDriver} from './updateDriver';
 import notices from './suites/previewNotices';
 import notificationprefs from './suites/notificationPreferences';
 import headerinfo from './suites/headerInformation';
+import { installBackgroundTestWindows } from "./backgroundWindow";
+installBackgroundTestWindows(app);
 const profile = path.resolve("work/test-profiles/" + process.pid);
 mkdirSync(profile, { recursive: true });
 app.setPath("userData", profile);
@@ -86,6 +89,7 @@ const suites: Record<string, Suite> = {
   notices,
   tablifecycle,
   core,
+  languagemapping,
   controls,
   loading,
   excelbackground,

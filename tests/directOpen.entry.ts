@@ -3,11 +3,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
 import { trayMenu } from './trayMenuDriver';
+import { installBackgroundTestWindows } from './backgroundWindow';
 
-for (const flag of ['disable-renderer-backgrounding', 'disable-background-timer-throttling', 'disable-backgrounding-occluded-windows']) {
-  app.commandLine.appendSwitch(flag);
-}
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+installBackgroundTestWindows(app);
 
 function parseArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);

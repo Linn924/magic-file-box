@@ -17,7 +17,8 @@ export function useAppSettings(error: Ref<string>) {
   }
   async function save(value: Partial<Settings>) {
     try {
-      settings.value = await window.localPreview.setSettings(value);
+      const plain = JSON.parse(JSON.stringify(value)) as Partial<Settings>;
+      settings.value = await window.localPreview.setSettings(plain);
       applyTheme();
     } catch {
       error.value = '设置保存失败，请稍后重试。';

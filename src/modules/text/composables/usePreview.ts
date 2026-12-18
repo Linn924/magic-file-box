@@ -1,8 +1,21 @@
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch, type Ref } from "vue";
 import { usePreviewTask } from '@/composables/usePreviewTask';
-import type { PreviewFile } from "@shared/files";
+import type { LanguageId } from "@shared/languageMapping";
 import type { PreviewProps, PreviewEmit } from "@/modules/types";
-export function usePreview(props: PreviewProps, emit: PreviewEmit) {
+
+function detectBinaryContent(bytes: Uint8Array): boolean {
+  const limit = Math.min(bytes.length, 8192);
+  if (!limit) return false;
+  let control = 0;
+  for (let i = 0; i < limit; i++) {
+    const b = bytes[i];
+    if (b === 0) return true;
+    if (b < 32 && b !== 9 && b !== 10 && b !== 13) control++;
+  }
+  return control / limit > 0.1;
+}
+
+export function usePreview(props: PreviewProps, emit: PreviewEmit, effectiveLang?: Ref<LanguageId>) {
   const task = usePreviewTask();
   const pane = ref<HTMLElement>();
   const bytes = props.file.bytes;
@@ -26,8 +39,10 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     props.file.view ??= { zoom: props.zoom, scroll: [] };
     props.file.view.encoding = value;
   }, { flush: 'sync' });
+  const isJson = computed(() => (effectiveLang ? effectiveLang.value === 'json' : props.file.ext === 'json'));
+  const possibleBinary = computed(() => detectBinaryContent(bytes));
   const pretty = computed(() => {
-    if (props.file.ext === "json") {
+    if (isJson.value) {
       try {
         return JSON.stringify(JSON.parse(raw.value), null, 2);
       } catch {
@@ -37,7 +52,7 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
     return raw.value;
   });
   const invalidJson = computed(() => {
-    if (props.file.ext !== "json") return false;
+    if (!isJson.value) return false;
     try {
       JSON.parse(raw.value);
       return false;
@@ -47,5 +62,5 @@ export function usePreview(props: PreviewProps, emit: PreviewEmit) {
   });
   onMounted(() => { task.report('rendering'); emit("ready"); });
 
-  return { pane, encoding, raw, pretty, invalidJson };
+  return { pane, encoding, raw, pretty, invalidJson, possibleBinary };
 }

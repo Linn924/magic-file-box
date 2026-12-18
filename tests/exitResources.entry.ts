@@ -2,13 +2,14 @@ import {app,BrowserWindow} from 'electron';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {holdPreviewResponses,installPreviewLoadDriver} from './previewLoadDriver';
+import {installBackgroundTestWindows} from './backgroundWindow';
 
+installBackgroundTestWindows(app);
 const mode=process.argv[process.argv.indexOf('--case')+1];
 const profile=app.commandLine.getSwitchValue('user-data-dir');
 const command=path.join(profile,'exit-command.json');
 const config=JSON.parse(readFileSync(path.join(profile,'exit-fixtures.json'),'utf8')) as Record<string,string>;
 installPreviewLoadDriver();
-app.on('browser-window-created',(_event,win)=>win.webContents.setBackgroundThrottling(false));
 const program=require('../electron-dist/main.cjs') as typeof import('../electron/main');
 const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 const emit=(event:string,value:Record<string,unknown>={})=>process.stdout.write('__EXIT_RESOURCE__'+JSON.stringify({event,mode,pid:process.pid,...value})+'\n');
