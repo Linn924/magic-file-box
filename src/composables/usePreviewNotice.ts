@@ -14,9 +14,13 @@ export interface PreviewNoticeItem {
 
 export type PreviewNoticeInput = string | PreviewNoticeItem | null | undefined;
 
+export interface PreviewNoticeOptions {
+  transient?: boolean;
+}
+
 type Entry = { owner: symbol; item: PreviewNoticeItem };
 type Reporter = {
-  set: (key: string, owner: symbol, value: PreviewNoticeInput) => void;
+  set: (key: string, owner: symbol, value: PreviewNoticeInput, options?: PreviewNoticeOptions) => void;
   remove: (key: string, owner: symbol) => void;
 };
 const noticeKey: InjectionKey<Reporter> = Symbol('preview-notices');
@@ -37,11 +41,23 @@ export function usePreviewNoticeHost(file: PreviewFile) {
   const entries = shallowRef(new Map<string, Entry>());
   const dismissed = shallowRef(new Set(file.view?.dismissedPreviewNotices ?? []));
   const reporter: Reporter = {
-    set(key, owner, value) {
+    set(key, owner, value, options) {
       const next = new Map(entries.value);
       const item = normalizeNotice(value);
-      if (item) next.set(key, { owner, item });
-      else if (next.get(key)?.owner === owner) next.delete(key);
+      if (item) {
+        if (options?.transient) {
+          const entryId = identity(key, item.text);
+          if (dismissed.value.has(entryId)) {
+            const nextDismissed = new Set(dismissed.value);
+            nextDismissed.delete(entryId);
+            dismissed.value = nextDismissed;
+            if (file.view?.dismissedPreviewNotices) {
+              file.view.dismissedPreviewNotices = [...nextDismissed];
+            }
+          }
+        }
+        next.set(key, { owner, item });
+      } else if (next.get(key)?.owner === owner) next.delete(key);
       entries.value = next;
     },
     remove(key, owner) {
@@ -79,9 +95,10 @@ export function usePreviewNotice(
   key: string,
   message: MaybeRefOrGetter<PreviewNoticeInput>,
   targetHost?: Reporter,
+  options?: PreviewNoticeOptions,
 ) {
   const host = targetHost ?? inject(noticeKey, undefined);
   const owner = Symbol(key);
-  watch(() => toValue(message), (value) => host?.set(key, owner, value), { immediate: true });
+  watch(() => toValue(message), (value) => host?.set(key, owner, value, options), { immediate: true });
   onBeforeUnmount(() => host?.remove(key, owner));
 }

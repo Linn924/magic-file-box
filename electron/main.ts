@@ -120,7 +120,6 @@ function ensureTray() {
   tray.setToolTip(DISPLAY_NAME);
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "显示窗口", click: () => { void showWindows(); } },
       { label: "设置", click: () => { void openTraySettings(); } },
       {
         label: "退出软件",

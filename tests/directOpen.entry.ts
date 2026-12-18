@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
-import { trayMenu } from './trayMenuDriver';
+import { clickTrayIcon, trayMenu } from './trayMenuDriver';
 import { installBackgroundTestWindows } from './backgroundWindow';
 
 installBackgroundTestWindows(app);
@@ -114,13 +114,14 @@ void (async () => {
     assert.equal(createdRoles[0], 'preview');
     await waitPreviewReady(previews[0]);
     assert.ok(trayMenu(), 'Tray menu must be created');
+    assert.deepEqual(trayMenu()?.items.map((i) => i.label), ['设置', '退出软件']);
 
     previews[0].close();
     await waitFor(() => BrowserWindow.getAllWindows().length === 0, 'preview closed');
     await pause(250);
     assert.equal(BrowserWindow.getAllWindows().length, 0, 'App must remain alive in tray with 0 windows');
 
-    clickTrayItem('显示窗口');
+    clickTrayIcon();
     await waitFor(() => homeWindows().length === 1, 'lazy home created from tray');
     const home = homeWindows()[0];
     await waitHomeReady(home);

@@ -75,6 +75,22 @@ const suite: Suite = async (c) => {
     "all Excel columns reachable",
     "document.querySelector('table').textContent.includes('第105列')",
   );
+  await c.check(
+    win,
+    "Excel toolbar merged into action bar without third row",
+    "!document.querySelector('.sheet-tools') && !!document.querySelector('.actbar .excel-find-toggle') && !!document.querySelector('.actbar .cell-locate-input') && document.querySelectorAll('.actbar .freeze-toggle').length===2 && !!document.querySelector('.actbar .excel-filter-toggle')",
+  );
+  const actbarHeightBeforeLocate = await c.evaluate<number>(win, "document.querySelector('.actbar').getBoundingClientRect().height");
+  await c.evaluate(
+    win,
+    "(()=>{const i=document.querySelector('.cell-locate-input');i.value='INVALID';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
+  );
+  await c.click(win, ".cell-locate button");
+  await c.check(
+    win,
+    "Excel invalid locate reports notice in bottom-right without expanding toolbar",
+    `!document.querySelector('.locate-status') && document.querySelector('.preview-notice')?.textContent.includes('地址无效') && Math.abs(document.querySelector('.actbar').getBoundingClientRect().height-${actbarHeightBeforeLocate})<1`,
+  );
   await c.evaluate(
     win,
     "(()=>{const i=document.querySelector('.cell-locate-input');i.value='B12';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
@@ -83,7 +99,7 @@ const suite: Suite = async (c) => {
   await c.check(
     win,
     "Excel locate cell B12",
-    "(()=>{const root=document.querySelector('.table-wrap').getBoundingClientRect(),cell=document.querySelector('td[data-address=\"B12\"]');if(!cell)return false;const r=cell.getBoundingClientRect();return r.bottom>root.top&&r.top<root.bottom})()",
+    "(()=>{const root=document.querySelector('.table-wrap').getBoundingClientRect(),cell=document.querySelector('td[data-address=\"B12\"]');if(!cell)return false;const r=cell.getBoundingClientRect();return r.bottom>root.top&&r.top<root.bottom && !document.querySelector('.preview-notice')?.textContent.includes('地址无效')})()",
   );
   await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='200';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
   await c.evaluate(win,"(()=>{const i=document.querySelector('.cell-locate-input');i.value='B150';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");

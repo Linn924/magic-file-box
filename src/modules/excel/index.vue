@@ -52,7 +52,23 @@ const {
   firstBodyRow,
   resizeColumn,
 } = usePreview(props, emit);
+const locateRef = ref(''),
+  locateMsg = ref(''),
+  locateNoticeRev = ref(0);
+function reportLocateError(message: string) {
+  locateMsg.value = message;
+  locateNoticeRev.value++;
+}
 usePreviewNotice('excel-layout', warning);
+usePreviewNotice(
+  'excel-locate',
+  () => {
+    void locateNoticeRev.value;
+    return locateMsg.value;
+  },
+  undefined,
+  { transient: true },
+);
 const filterOpen = ref(false);
 const find = useFind(book, sheetName, (address) => locateCell(address, true), cellVisible);
 function showFind() {
@@ -75,8 +91,6 @@ window.addEventListener('keydown', findKey);
 onBeforeUnmount(() => window.removeEventListener('keydown', findKey));
 
 const visibleSheets = computed(() => visibleSheetNames(book.value));
-const locateRef = ref(''),
-  locateMsg = ref('');
 const anchor = ref<XLSX.CellAddress>(),
   selection = ref<XLSX.Range>();
 watch([sheetName, filter], () => {
@@ -117,7 +131,7 @@ function copyCells(event: ClipboardEvent) {
   event.preventDefault();
   const { s, e } = selection.value;
   if ((e.r - s.r + 1) * (e.c - s.c + 1) > 20000) {
-    locateMsg.value = '一次最多复制 20000 格，请缩小选区。';
+    reportLocateError('一次最多复制 20000 格，请缩小选区。');
     return;
   }
   const output: string[] = [];
@@ -131,7 +145,7 @@ function copyCells(event: ClipboardEvent) {
       const field = /["\t\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
       size += field.length + 1;
       if (size > 1000000) {
-        locateMsg.value = '复制内容过多，请缩小选区。';
+        reportLocateError('复制内容过多，请缩小选区。');
         return;
       }
       row.push(field);
@@ -145,7 +159,8 @@ document.addEventListener('copy', copyCells);
 onBeforeUnmount(() => document.removeEventListener('copy', copyCells));
 
 async function locate() {
-  locateMsg.value = (await locateCell(locateRef.value)) ? '' : '地址无效或行列已隐藏，例如 B12';
+  if (await locateCell(locateRef.value)) locateMsg.value = '';
+  else reportLocateError('地址无效或行列已隐藏，例如 B12');
 }
 function selectSheet(name: string) {
   filterOpen.value = false;
@@ -166,13 +181,70 @@ watch(sheetName, () => {
 <template>
   <section ref="pane" class="excel">
     <Teleport :to="`[data-file-id='${props.file.id}'] .module-tools`" defer>
-      <ExcelToolButton
-        class="excel-find-toggle"
-        icon="search"
-        title="查找（Ctrl+F）"
-        :pressed="find.open.value"
-        @click="showFind"
-      />
+      <span class="excel-tools filebar-inline" data-excel-tools>
+        <span class="preview-tool-group" data-excel-group="query">
+          <ExcelToolButton
+            class="excel-find-toggle"
+            icon="search"
+            title="查找（Ctrl+F）"
+            :pressed="find.open.value"
+            @click="showFind"
+          />
+        </span>
+        <span class="preview-tool-group" data-excel-group="locate">
+          <label class="cell-locate"
+            >定位<input
+              v-model="locateRef"
+              class="cell-locate-input"
+              placeholder="如 B12"
+              aria-label="定位单元格"
+              @keydown.enter.prevent="locate"
+            />
+            <ExcelToolButton icon="jump" title="定位单元格（地址框内 Enter）" @click="locate" />
+          </label>
+        </span>
+        <span class="preview-tool-group" data-excel-group="freeze">
+          <label class="freeze-toggle"><input v-model="freezeFirstRow" type="checkbox" /> 首行</label>
+          <label class="freeze-toggle"><input v-model="freezeFirstCol" type="checkbox" /> 首列</label>
+        </span>
+        <span class="preview-tool-group" data-excel-group="filter">
+          <button
+            type="button"
+            class="excel-filter-toggle"
+            :class="{ 'is-active': !!filter || filterOpen }"
+            :disabled="!range || range.s.r === range.e.r"
+            :aria-expanded="filterOpen"
+            :title="filter ? '临时筛选（已启用 ' + filter.columns.length + ' 列）' : '临时筛选'"
+            :aria-label="filter ? '临时筛选（已启用 ' + filter.columns.length + ' 列）' : '临时筛选'"
+            @click="
+              find.open.value = false;
+              filterOpen = !filterOpen;
+            "
+          >
+            <span class="excel-btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2.25 3.25h11.5L9.5 8.2v4.05l-3 1.5V8.2L2.25 3.25Z" />
+              </svg>
+            </span>
+            <span>{{ filter ? '筛选（' + filter.columns.length + ' 列）' : '筛选' }}</span>
+          </button>
+          <button
+            v-if="filter"
+            type="button"
+            class="excel-filter-reset"
+            title="清除临时筛选"
+            aria-label="清除临时筛选"
+            @click="applyFilter()"
+          >
+            <span class="excel-btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+              </svg>
+            </span>
+            <span>清除筛选</span>
+          </button>
+        </span>
+      </span>
     </Teleport>
     <FindPanel :find="find" :file-id="file.id" />
     <FilterPanel
@@ -186,33 +258,6 @@ watch(sheetName, () => {
       :display-text="displayText"
       @apply="applyFilter"
     />
-    <div class="sheet-tools" role="toolbar" aria-label="表格定位、冻结与筛选">
-      <label class="cell-locate"
-        >定位<input
-          v-model="locateRef"
-          class="cell-locate-input"
-          placeholder="如 B12"
-          aria-label="定位单元格"
-          @keydown.enter.prevent="locate"
-        />
-        <ExcelToolButton icon="jump" title="定位单元格（地址框内 Enter）" @click="locate" />
-      </label>
-      <label class="freeze-toggle"><input v-model="freezeFirstRow" type="checkbox" /> 首行</label
-      ><label class="freeze-toggle"><input v-model="freezeFirstCol" type="checkbox" /> 首列</label>
-      <button
-        class="excel-filter-toggle"
-        :disabled="!range || range.s.r === range.e.r"
-        :aria-expanded="filterOpen"
-        @click="
-          find.open.value = false;
-          filterOpen = !filterOpen;
-        "
-      >
-        {{ filter ? '筛选（' + filter.columns.length + ' 列）' : '筛选' }}
-      </button>
-      <button v-if="filter" class="excel-filter-reset" @click="applyFilter()">清除筛选</button>
-      <small v-if="locateMsg" class="locate-status" role="status">{{ locateMsg }}</small>
-    </div>
     <div ref="scroll" class="table-wrap" tabindex="0" @scroll.passive="onScroll">
       <div
         v-if="rows.length"
