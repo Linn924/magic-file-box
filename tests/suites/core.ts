@@ -344,7 +344,7 @@ const suite: Suite = async (c) => {
   c.home.showInactive();
   c.pass("close-to-tray remembered without exiting");
   const trayLabels=trayMenu()?.items.map(item=>item.label)??[];
-  if(trayLabels.includes('显示窗口')||!trayLabels.includes('设置')||!trayLabels.includes('退出软件'))throw Error('Unexpected tray menu items: '+trayLabels.join(','));
+  if(trayLabels.includes('显示窗口')||!trayLabels.includes('设置')||!trayLabels.includes('退出'))throw Error('Unexpected tray menu items: '+trayLabels.join(','));
   const traySettings=trayMenu()?.items.find(item=>item.label==='设置');
   if(!traySettings)throw Error('Tray menu must contain settings');
   retainedOther.hide();c.home.hide();

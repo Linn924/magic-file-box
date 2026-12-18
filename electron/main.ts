@@ -122,7 +122,7 @@ function ensureTray() {
     Menu.buildFromTemplate([
       { label: "设置", click: () => { void openTraySettings(); } },
       {
-        label: "退出软件",
+        label: "退出",
         click: () => {
           quitting = true;
           app.quit();

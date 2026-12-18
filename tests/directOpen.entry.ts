@@ -114,7 +114,7 @@ void (async () => {
     assert.equal(createdRoles[0], 'preview');
     await waitPreviewReady(previews[0]);
     assert.ok(trayMenu(), 'Tray menu must be created');
-    assert.deepEqual(trayMenu()?.items.map((i) => i.label), ['设置', '退出软件']);
+    assert.deepEqual(trayMenu()?.items.map((i) => i.label), ['设置', '退出']);
 
     previews[0].close();
     await waitFor(() => BrowserWindow.getAllWindows().length === 0, 'preview closed');
@@ -127,7 +127,7 @@ void (async () => {
     await waitHomeReady(home);
     assert.equal(home.isVisible(), true, 'Home window must be visible after tray show');
 
-    clickTrayItem('退出软件');
+    clickTrayItem('退出');
   } else if (caseName === 'tray-settings') {
     assert.equal(homeWindows().length, 0, 'Home window must not be created in tray mode');
     const previews = previewWindows();
@@ -145,7 +145,7 @@ void (async () => {
     );
     assert.equal(home.isVisible(), true);
 
-    clickTrayItem('退出软件');
+    clickTrayItem('退出');
   } else if (caseName === 'tray-all-failed') {
     const previews = previewWindows();
     assert.equal(previews.length, 1, 'Expected error preview window');
@@ -182,7 +182,7 @@ void (async () => {
     assert.ok(names.includes('text.txt'), `Expected text.txt tab, got ${JSON.stringify(names)}`);
     assert.ok(names.includes('data.json'), `Expected data.json tab, got ${JSON.stringify(names)}`);
     assert.ok(trayMenu(), 'Tray must exist');
-    clickTrayItem('退出软件');
+    clickTrayItem('退出');
   } else {
     throw new Error(`Unknown directOpen case: ${caseName}`);
   }
