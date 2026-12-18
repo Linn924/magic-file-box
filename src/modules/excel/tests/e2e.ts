@@ -78,31 +78,35 @@ const suite: Suite = async (c) => {
   await c.check(
     win,
     "Excel toolbar merged into action bar without third row",
-    "!document.querySelector('.sheet-tools') && !!document.querySelector('.actbar .excel-find-toggle') && !!document.querySelector('.actbar .cell-locate-input') && document.querySelectorAll('.actbar .freeze-toggle').length===2 && !!document.querySelector('.actbar .excel-filter-toggle')",
+    "!document.querySelector('.sheet-tools') && !document.querySelector('.actbar .cell-locate-input') && !!document.querySelector('.actbar [data-excel-group=query] .excel-find-toggle') && !!document.querySelector('.actbar [data-excel-group=query] .excel-locate-toggle') && document.querySelectorAll('.actbar [data-excel-group=freeze] button.freeze-toggle').length===2 && !document.querySelector('.actbar .freeze-toggle input[type=checkbox]') && !!document.querySelector('.actbar [data-excel-group=filter] .excel-filter-toggle') && !document.querySelector('.actbar .excel-filter-toggle')?.textContent.trim()",
   );
   const actbarHeightBeforeLocate = await c.evaluate<number>(win, "document.querySelector('.actbar').getBoundingClientRect().height");
+  await c.click(win, ".excel-locate-toggle");
+  await c.check(win, "Excel locate opens floating panel", "!!document.querySelector('.excel-locate-form .cell-locate-input')");
   await c.evaluate(
     win,
-    "(()=>{const i=document.querySelector('.cell-locate-input');i.value='INVALID';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
+    "(()=>{const i=document.querySelector('.excel-locate-form .cell-locate-input');i.value='INVALID';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.excel-locate-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()",
   );
-  await c.click(win, ".cell-locate button");
   await c.check(
     win,
-    "Excel invalid locate reports notice in bottom-right without expanding toolbar",
-    `!document.querySelector('.locate-status') && document.querySelector('.preview-notice')?.textContent.includes('地址无效') && Math.abs(document.querySelector('.actbar').getBoundingClientRect().height-${actbarHeightBeforeLocate})<1`,
+    "Excel invalid locate shows alert inside floating panel without expanding toolbar",
+    `document.querySelector('.excel-locate-form [role=alert]')?.textContent.includes('地址无效') && Math.abs(document.querySelector('.actbar').getBoundingClientRect().height-${actbarHeightBeforeLocate})<1`,
   );
   await c.evaluate(
     win,
-    "(()=>{const i=document.querySelector('.cell-locate-input');i.value='B12';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
+    "(()=>{const i=document.querySelector('.excel-locate-form .cell-locate-input');i.value='B12';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.excel-locate-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()",
   );
-  await c.click(win, ".cell-locate button");
   await c.check(
     win,
     "Excel locate cell B12",
-    "(()=>{const root=document.querySelector('.table-wrap').getBoundingClientRect(),cell=document.querySelector('td[data-address=\"B12\"]');if(!cell)return false;const r=cell.getBoundingClientRect();return r.bottom>root.top&&r.top<root.bottom && !document.querySelector('.preview-notice')?.textContent.includes('地址无效')})()",
+    "(()=>{const root=document.querySelector('.table-wrap').getBoundingClientRect(),cell=document.querySelector('td[data-address=\"B12\"]');if(!cell)return false;const r=cell.getBoundingClientRect();return !document.querySelector('.excel-locate-form') && cell.classList.contains('excel-locate-target') && r.bottom>root.top&&r.top<root.bottom})()",
   );
+  await c.evaluate(win, "document.querySelector('.table-wrap').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}))");
+  await c.check(win, "clicking table clears Excel locate highlight", "!document.querySelector('.excel-locate-target')");
   await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='200';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
-  await c.evaluate(win,"(()=>{const i=document.querySelector('.cell-locate-input');i.value='B150';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
+  await c.evaluate(win,"window.dispatchEvent(new KeyboardEvent('keydown',{key:'g',ctrlKey:true,bubbles:true,cancelable:true}))");
+  await c.check(win, "Ctrl+G opens Excel locate panel", "!!document.querySelector('.excel-locate-form .cell-locate-input')");
+  await c.evaluate(win,"(()=>{const i=document.querySelector('.excel-locate-form .cell-locate-input');i.value='B150';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.excel-locate-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()");
   try {
   await c.check(win,'Excel zoomed locate lands in actual visible cell',"(()=>{const r=document.querySelector('.table-wrap').getBoundingClientRect(),row=document.querySelector('tr[data-row=\"149\"]');if(!row)return false;const b=row.getBoundingClientRect();return b.top>=r.top&&b.top<r.bottom})()");
   } catch(error){throw Error(String(error)+' '+JSON.stringify(await c.evaluate(win,"(()=>{const root=document.querySelector('.table-wrap'),row=document.querySelector('tr[data-row=\\\"149\\\"]');return {top:root.scrollTop,scale:document.querySelector('.sheet-surface').style.zoom,root:root.getBoundingClientRect().toJSON(),row:row?.getBoundingClientRect().toJSON(),first:document.querySelector('tbody tr[data-row]')?.dataset.row}})()")));}
@@ -117,6 +121,10 @@ const suite: Suite = async (c) => {
     "Excel extra freeze controls removed; existing header toggles retained",
     "document.querySelectorAll('.freeze-toggle').length===2 && !document.querySelector('.freeze-num')",
   );
+  await c.click(win, '.freeze-row-toggle');
+  await c.check(win, 'freeze row icon button toggles off', "document.querySelector('.freeze-row-toggle').getAttribute('aria-pressed')==='false' && !document.querySelector('.sheet-surface.freeze-row')");
+  await c.click(win, '.freeze-row-toggle');
+  await c.check(win, 'freeze row icon button toggles back on', "document.querySelector('.freeze-row-toggle').getAttribute('aria-pressed')==='true' && !!document.querySelector('.sheet-surface.freeze-row')");
   await c.click(win, ".sheets button", "季度报告");
   await c.snapshot(win, "excel");
   // Dark theme: hover must not clear Excel cell fills.

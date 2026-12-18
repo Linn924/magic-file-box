@@ -2,9 +2,13 @@ import type { Suite,TestContext } from "../context";
 import type { BrowserWindow } from 'electron';
 import {fixtureInScope} from '../scope';
 const suite = async (c:TestContext,pdfOnly=false) => {
-  const state=(mode:string|undefined,zoom:number)=>`document.querySelector('.zoom-control input').value==='${zoom}'${mode?`&&document.querySelector('[aria-label=页面适配]').value==='${mode}'`:''}`;
+  const state=(mode:string|undefined,zoom:number)=>`document.querySelector('.zoom-control input').value==='${zoom}'${mode?`&&document.querySelector('[aria-label=页面适配]')?.dataset.fit==='${mode}'`:''}`;
+  async function selectFit(win:BrowserWindow,mode:string){
+    await c.evaluate(win,"document.querySelector('.fit-control-toggle').click()");
+    await c.click(win,`.fit-control-popover [data-fit="${mode}"]`);
+  }
   async function choose(win:BrowserWindow,mode:string|undefined,zoom:number){
-    if(mode)await c.evaluate(win,`(()=>{const fit=document.querySelector('[aria-label=页面适配]');fit.value='${mode}';fit.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    if(mode)await selectFit(win,mode);
     await c.evaluate(win,`(()=>{const input=document.querySelector('.zoom-control input');input.focus();input.value='${zoom}';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await c.evaluate(win,"(()=>{const input=document.querySelector('.zoom-control input');input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));input.blur();})()");
     await c.check(win,`reading selection is ${mode??'zoom'} at ${zoom}%`,state(mode,zoom));
@@ -32,10 +36,7 @@ const suite = async (c:TestContext,pdfOnly=false) => {
   );
   await c.check(win,'PDF immersive entry preserves default display and custom zoom',state('original',137));
   for (const mode of ["width", "page"]) {
-    await c.evaluate(
-      win,
-      `(()=>{const el=document.querySelector('[aria-label=页面适配]');el.value='${mode}';el.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-    );
+    await selectFit(win,mode);
     await c.pause(250);
     await c.check(
       win,
@@ -82,10 +83,7 @@ const suite = async (c:TestContext,pdfOnly=false) => {
       `(()=>{const r=${expression}.getBoundingClientRect();return r.width/r.height})()`,
     );
     for (const mode of ["width", "page"]) {
-      await c.evaluate(
-        preview,
-        `(()=>{const el=document.querySelector('[aria-label=页面适配]');el.value='${mode}';el.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-      );
+      await selectFit(preview,mode);
       await c.pause(200);
       await c.check(
         preview,

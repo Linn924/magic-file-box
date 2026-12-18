@@ -27,6 +27,10 @@ const paths:Record<string,string>={
   jump:'M2 8h10M8 4l4 4-4 4M14 3v10',
   more:'M3 8h.1M8 8h.1M13 8h.1',
   expand:'M4 6l4 4 4-4',
+  'freeze-row':'M2 3h12v10H2V3M2 6.5h12M4.5 4.75h7M6.5 6.5V13',
+  'freeze-col':'M2 3h12v10H2V3M6 3v10M4 5.5v5M6 7.5h8',
+  filter:'M2.25 3.25h11.5L9.5 8.2v4.05l-3 1.5V8.2L2.25 3.25Z',
+  'filter-clear':'M2 3h10l-3.5 4.2v4.3l-2.5 1.2V7.2L2 3M10.5 9.5l3.5 3.5M14 9.5l-3.5 3.5',
 };
 </script>
 <template><svg class="tool-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" :stroke-width="name==='more'?3:1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="paths[name]||paths.more" /></svg></template>

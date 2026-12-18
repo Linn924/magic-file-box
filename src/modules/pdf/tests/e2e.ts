@@ -388,7 +388,8 @@ const suite: Suite = async (c) => {
   await c.click(linked,'.pdf-rotate');
   await c.check(linked,'rotation rebuilds text and link positions',`(()=>{const page=document.querySelector('.pdf-page[data-page="0"]');const layer=page?.querySelector('.pdf-text-layer');const span=layer?.querySelector('span');const link=page?.querySelector('.pdf-annot-layer a');if(!span||!link||layer.dataset.built!=='1'||layer.dataset.geometry===${JSON.stringify(initial.geometry)})return false;const x=span.getBoundingClientRect().left-page.getBoundingClientRect().left;const lx=link.getBoundingClientRect().left-page.getBoundingClientRect().left;return Math.abs(x-${initial.x})>10&&Math.abs(lx-${initial.linkX})>10})()`);
   const rotatedGeometry=await c.evaluate<string>(linked,"document.querySelector('.pdf-text-layer').dataset.geometry");
-  await c.evaluate(linked,"(()=>{const select=document.querySelector('[aria-label=页面适配]');select.value='width';select.dispatchEvent(new Event('change',{bubbles:true}))})()");
+  await c.click(linked,'.fit-control-toggle');
+  await c.click(linked,'.fit-control-popover [data-fit="width"]');
   await c.check(linked,'fit mode rebuilds selectable text and link',`(()=>{const layer=document.querySelector('.pdf-page[data-page="0"] .pdf-text-layer');return layer?.dataset.built==='1'&&layer.dataset.geometry!==${JSON.stringify(rotatedGeometry)}&&!!document.querySelector('.pdf-page[data-page="0"] .pdf-annot-layer a')})()`);
   await c.snapshot(linked,'pdf-rotated-link');
   await c.click(linked,'.pdf-page[data-page="0"] .pdf-annot-layer a');

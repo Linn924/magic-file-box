@@ -18,6 +18,7 @@ import PreviewPanel from '@/components/preview/PreviewPanel.vue';
 import MarkdownView from './components/MarkdownView.vue';
 import MarkdownOutline from './components/MarkdownOutline.vue';
 import LanguagePopover from './components/LanguagePopover.vue';
+import EncodingPopover from './components/EncodingPopover.vue';
 import {usePreviewNotice} from '@/composables/usePreviewNotice';
 import LogFindAll from './components/LogFindAll.vue';
 import type {LogMatchLine} from './core/logSearch';
@@ -79,13 +80,15 @@ const showLines = ref(true);
 const showSearch = ref(false);
 const searchInput = ref<HTMLInputElement>();
 const showGo=ref(false),goInput=ref<HTMLInputElement>(),goLine=ref('1'),goError=ref(''),jumpedLine=ref(-1);
+function clearJumpTarget(){if(jumpedLine.value>=0)jumpedLine.value=-1;}
 watch(showGo,async value=>{if(value){goError.value='';await nextTick();goInput.value?.focus();goInput.value?.select();}});
-watch(showSearch, async value => { if (value) { await nextTick(); searchInput.value?.focus({preventScroll:true}); } else query.value=''; });
-function findKey(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&pane.value?.clientWidth){if(event.key.toLowerCase()==='f'){event.preventDefault();showSearch.value=true;void nextTick(()=>searchInput.value?.focus({preventScroll:true}));}else if(event.key.toLowerCase()==='g'&&!showHtml.value){event.preventDefault();showGo.value=true;}}}
+watch(showSearch, async value => { if (value) { clearJumpTarget(); await nextTick(); searchInput.value?.focus({preventScroll:true}); } else query.value=''; });
+function findKey(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&pane.value?.clientWidth){if(event.key.toLowerCase()==='f'){event.preventDefault();showSearch.value=true;void nextTick(()=>searchInput.value?.focus({preventScroll:true}));}else if(event.key.toLowerCase()==='g'&&!showHtml.value){event.preventDefault();showGo.value=true;}}else if(event.key==='Escape'&&!showGo.value&&!showSearch.value&&jumpedLine.value>=0&&pane.value?.clientWidth){clearJumpTarget();if(!document.documentElement.classList.contains('immersive'))event.preventDefault();}}
 const lines = computed(() => (pretty.value || "").split("\n"));
 const isMarkdown = computed(() => effectiveLang.value === 'markdown');
 const isLog = computed(() => effectiveLang.value === 'log');
 const showHtml = computed(() => isMarkdown.value && !sourceMode.value);
+watch(showHtml, (value) => { if (value) clearJumpTarget(); });
 const syntaxText = computed(() => (isMarkdown.value && !sourceMode.value ? '' : pretty.value));
 function sourcePosition(force=false){const root=textScroll.value;if(!root?.clientHeight)return ()=>{};const top=root.getBoundingClientRect().top,node=Array.from(root.querySelectorAll<HTMLElement>('.text-line')).find(n=>n.getBoundingClientRect().bottom>top),before=root.scrollTop,offset=node?node.getBoundingClientRect().top-top:0;return ()=>{if((force||root.scrollTop===before)&&node?.isConnected)root.scrollTop+=node.getBoundingClientRect().top-root.getBoundingClientRect().top-offset;};}
 const syntax=useSyntax(props.file.id,syntaxText,effectiveLang,sourcePosition);
@@ -277,28 +280,19 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
     <Teleport :to="`[data-file-id='${props.file.id}'] .module-tools`" defer>
       <span class="text-tools filebar-inline" data-text-tools>
         <span v-if="isMarkdown" class="preview-tool-group" data-text-group="reading"><ToolButton class="md-outline-toggle" icon="navigation" title="显示 / 隐藏标题目录" :pressed="showOutline" :disabled="sourceMode" @click="showOutline=!showOutline" /><ToolButton class="md-source-toggle" :icon="sourceMode?'preview':'code'" :title="sourceMode?'查看 Markdown 排版':'查看 Markdown 源码'" :pressed="sourceMode" @click="toggleSource" /></span>
-        <span class="preview-tool-group" data-text-group="query"><ToolButton class="text-search-toggle" icon="search" :pressed="showSearch" :aria-expanded="showSearch" aria-haspopup="dialog" :title="showSearch?'收起查找窗口':'查找文本内容（Ctrl+F）'" @click="showSearch=!showSearch" /><ToolButton class="text-lines-toggle" icon="lines" :pressed="!showHtml&&showLines" :disabled="showHtml" :title="showHtml?'Markdown 排版预览不显示行号':'显示 / 隐藏行号'" @click="showLines=!showLines" /></span>
-        <span v-if="!showHtml" class="preview-tool-group" data-text-group="navigation"><ToolButton class="text-go-toggle" icon="jump" title="跳转到行（Ctrl+G）" :pressed="showGo" @click="showGo=!showGo"/></span>
-        <LanguagePopover
+        <span class="preview-tool-group" data-text-group="query"><ToolButton class="text-search-toggle" icon="search" :pressed="showSearch" :aria-expanded="showSearch" aria-haspopup="dialog" :title="showSearch?'收起查找窗口':'查找文本内容（Ctrl+F）'" @click="showSearch=!showSearch" /><ToolButton v-if="!showHtml" class="text-go-toggle" icon="jump" title="定位（Ctrl+G）" :pressed="showGo" @click="showGo=!showGo"/></span>
+        <span class="preview-tool-group" data-text-group="display"><ToolButton class="text-lines-toggle" icon="lines" :pressed="!showHtml&&showLines" :disabled="showHtml" :title="showHtml?'Markdown 排版预览不显示行号':'显示 / 隐藏行号'" @click="showLines=!showLines" /></span>
+        <span class="preview-tool-group" data-text-group="format"><LanguagePopover
           :lang="effectiveLang"
           :is-temporary="isTemporaryLang"
           :source-label="sourceLabel"
           @select="selectLanguage"
           @reset="resetLanguage"
           @manage="openLanguageMapping()"
-        />
-        <label class="tool-field" title="文本编码"
-          >
-          <select v-model="encoding" aria-label="文本编码" title="文本编码">
-            <option value="utf-8">UTF-8</option>
-            <option value="gb18030">GBK</option>
-            <option value="utf-16le">UTF-16 LE</option>
-            <option value="utf-16be">UTF-16 BE</option>
-          </select></label
-        >
+        /><EncodingPopover v-model="encoding" /></span>
       </span>
     </Teleport>
-    <PreviewPanel v-model:open="showGo" title="跳转到行" :target="`[data-file-id='${props.file.id}'] .floating-tools`" trigger=".text-go-toggle" close-label="关闭行号跳转"><form class="text-go-form" novalidate @submit.prevent="goToLine"><label>行号（1–{{lines.length}}）<input ref="goInput" v-model="goLine" type="number" min="1" :max="lines.length" aria-label="跳转行号"/></label><button type="submit">跳转</button><p v-if="goError" role="alert">{{goError}}</p></form></PreviewPanel>
+    <PreviewPanel v-model:open="showGo" title="定位" :target="`[data-file-id='${props.file.id}'] .floating-tools`" trigger=".text-go-toggle" close-label="关闭定位"><form class="text-go-form" novalidate @submit.prevent="goToLine"><label>行号（1–{{lines.length}}）<input ref="goInput" v-model="goLine" type="number" min="1" :max="lines.length" aria-label="定位行号" placeholder="如 120"/></label><button type="submit">定位</button><p v-if="goError" role="alert">{{goError}}</p></form></PreviewPanel>
     <PreviewPanel v-model:open="showSearch" title="查找文本内容" :target="`[data-file-id='${props.file.id}'] .floating-tools`" trigger=".text-search-toggle" close-label="关闭文本搜索">
       <div class="text-search-bar" role="search">
         <div class="query-primary">
@@ -323,6 +317,7 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
       ref="textScroll"
       class="text-scroll"
       tabindex="0"
+      @pointerdown="clearJumpTarget"
       @scroll.passive="updateVirtual"
     >
       <MarkdownView v-if="showHtml" ref="mdReader" :file="file" :raw="raw" :query="delayedQuery" :zoom="zoom" @headings="headings=$event" @active="activeHeading=$event" @hits="renderedHits=$event" @error="linkError=$event" />

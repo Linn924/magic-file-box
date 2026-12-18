@@ -11,6 +11,7 @@ import { useFind } from './composables/useFind';
 import { visibleSheetNames } from './core/workbook/display';
 import FindPanel from './components/FindPanel.vue';
 import FilterPanel from './components/FilterPanel.vue';
+import PreviewPanel from '@/components/preview/PreviewPanel.vue';
 
 const props = defineProps<PreviewProps>();
 const emit = defineEmits<{
@@ -69,22 +70,57 @@ usePreviewNotice(
   undefined,
   { transient: true },
 );
+const locateOpen = ref(false);
+const locateInput = ref<HTMLInputElement>();
+const locateError = ref('');
+const locatedAddress = ref('');
 const filterOpen = ref(false);
 const find = useFind(book, sheetName, (address) => locateCell(address, true), cellVisible);
+function clearLocated() {
+  if (locatedAddress.value) locatedAddress.value = '';
+}
 function showFind() {
   filterOpen.value = false;
+  locateOpen.value = false;
   find.open.value = true;
 }
+function showLocate() {
+  filterOpen.value = false;
+  find.open.value = false;
+  locateOpen.value = true;
+}
+function toggleLocate() {
+  if (locateOpen.value) locateOpen.value = false;
+  else showLocate();
+}
+watch(locateOpen, async (open) => {
+  if (open) {
+    locateError.value = '';
+    await nextTick();
+    locateInput.value?.focus({ preventScroll: true });
+    locateInput.value?.select();
+  }
+});
 function findKey(event: KeyboardEvent) {
-  if (
-    event.ctrlKey &&
-    !event.altKey &&
-    !event.isComposing &&
-    event.key.toLowerCase() === 'f' &&
-    pane.value?.clientWidth
+  if (!pane.value?.clientWidth) return;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.isComposing) {
+    const key = event.key.toLowerCase();
+    if (key === 'f') {
+      event.preventDefault();
+      showFind();
+    } else if (key === 'g') {
+      event.preventDefault();
+      showLocate();
+    }
+  } else if (
+    event.key === 'Escape' &&
+    !locateOpen.value &&
+    !filterOpen.value &&
+    !find.open.value &&
+    locatedAddress.value
   ) {
-    event.preventDefault();
-    showFind();
+    clearLocated();
+    if (!document.documentElement.classList.contains('immersive')) event.preventDefault();
   }
 }
 window.addEventListener('keydown', findKey);
@@ -96,8 +132,11 @@ const anchor = ref<XLSX.CellAddress>(),
 watch([sheetName, filter], () => {
   anchor.value = selection.value = undefined;
   locateRef.value = locateMsg.value = '';
+  locatedAddress.value = locateError.value = '';
+  locateOpen.value = false;
 });
 function selectCell(address: string, event: MouseEvent) {
+  clearLocated();
   if (!event.shiftKey && !window.getSelection()?.isCollapsed) {
     selection.value = undefined;
     return;
@@ -159,8 +198,15 @@ document.addEventListener('copy', copyCells);
 onBeforeUnmount(() => document.removeEventListener('copy', copyCells));
 
 async function locate() {
-  if (await locateCell(locateRef.value)) locateMsg.value = '';
-  else reportLocateError('地址无效或行列已隐藏，例如 B12');
+  const normalized = locateRef.value.trim().toUpperCase();
+  if (await locateCell(normalized)) {
+    locatedAddress.value = normalized;
+    locateError.value = '';
+    locateOpen.value = false;
+    scroll.value?.focus({ preventScroll: true });
+  } else {
+    locateError.value = '地址无效或行列已隐藏，例如 A10、B12';
+  }
 }
 function selectSheet(name: string) {
   filterOpen.value = false;
@@ -190,63 +236,83 @@ watch(sheetName, () => {
             :pressed="find.open.value"
             @click="showFind"
           />
-        </span>
-        <span class="preview-tool-group" data-excel-group="locate">
-          <label class="cell-locate"
-            >定位<input
-              v-model="locateRef"
-              class="cell-locate-input"
-              placeholder="如 B12"
-              aria-label="定位单元格"
-              @keydown.enter.prevent="locate"
-            />
-            <ExcelToolButton icon="jump" title="定位单元格（地址框内 Enter）" @click="locate" />
-          </label>
+          <ExcelToolButton
+            class="excel-locate-toggle"
+            icon="jump"
+            title="定位（Ctrl+G）"
+            :pressed="locateOpen"
+            :aria-expanded="locateOpen"
+            aria-haspopup="dialog"
+            @click="toggleLocate"
+          />
         </span>
         <span class="preview-tool-group" data-excel-group="freeze">
-          <label class="freeze-toggle"><input v-model="freezeFirstRow" type="checkbox" /> 首行</label>
-          <label class="freeze-toggle"><input v-model="freezeFirstCol" type="checkbox" /> 首列</label>
+          <ExcelToolButton
+            class="freeze-toggle freeze-row-toggle"
+            icon="freeze-row"
+            :title="freezeFirstRow ? '取消冻结首行' : '冻结首行'"
+            :pressed="freezeFirstRow"
+            @click="freezeFirstRow = !freezeFirstRow"
+          />
+          <ExcelToolButton
+            class="freeze-toggle freeze-col-toggle"
+            icon="freeze-col"
+            :title="freezeFirstCol ? '取消冻结首列' : '冻结首列'"
+            :pressed="freezeFirstCol"
+            @click="freezeFirstCol = !freezeFirstCol"
+          />
         </span>
         <span class="preview-tool-group" data-excel-group="filter">
-          <button
-            type="button"
-            class="excel-filter-toggle"
-            :class="{ 'is-active': !!filter || filterOpen }"
-            :disabled="!range || range.s.r === range.e.r"
-            :aria-expanded="filterOpen"
-            :title="filter ? '临时筛选（已启用 ' + filter.columns.length + ' 列）' : '临时筛选'"
-            :aria-label="filter ? '临时筛选（已启用 ' + filter.columns.length + ' 列）' : '临时筛选'"
-            @click="
-              find.open.value = false;
-              filterOpen = !filterOpen;
-            "
-          >
-            <span class="excel-btn-icon" aria-hidden="true">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2.25 3.25h11.5L9.5 8.2v4.05l-3 1.5V8.2L2.25 3.25Z" />
-              </svg>
-            </span>
-            <span>{{ filter ? '筛选（' + filter.columns.length + ' 列）' : '筛选' }}</span>
-          </button>
-          <button
+          <span class="excel-filter-wrap">
+            <ExcelToolButton
+              class="excel-filter-toggle"
+              icon="filter"
+              :title="filter ? '临时筛选（已启用 ' + filter.columns.length + ' 列）' : '临时筛选'"
+              :pressed="!!filter || filterOpen"
+              :disabled="!range || range.s.r === range.e.r"
+              :aria-expanded="filterOpen"
+              aria-haspopup="dialog"
+              @click="
+                find.open.value = false;
+                locateOpen = false;
+                filterOpen = !filterOpen;
+              "
+            />
+            <span v-if="filter" class="excel-filter-badge" aria-hidden="true">{{ filter.columns.length }}</span>
+          </span>
+          <ExcelToolButton
             v-if="filter"
-            type="button"
             class="excel-filter-reset"
+            icon="filter-clear"
             title="清除临时筛选"
-            aria-label="清除临时筛选"
             @click="applyFilter()"
-          >
-            <span class="excel-btn-icon" aria-hidden="true">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-              </svg>
-            </span>
-            <span>清除筛选</span>
-          </button>
+          />
         </span>
       </span>
     </Teleport>
     <FindPanel :find="find" :file-id="file.id" />
+    <PreviewPanel
+      v-model:open="locateOpen"
+      title="定位"
+      :target="`[data-file-id='${file.id}'] .floating-tools`"
+      trigger=".excel-locate-toggle"
+      close-label="关闭定位"
+    >
+      <form class="excel-locate-form" novalidate @submit.prevent="locate">
+        <label>
+          单元格
+          <input
+            ref="locateInput"
+            v-model="locateRef"
+            class="cell-locate-input"
+            placeholder="如 A10、B12"
+            aria-label="定位单元格"
+          />
+        </label>
+        <button type="submit">定位</button>
+        <p v-if="locateError" role="alert">{{ locateError }}</p>
+      </form>
+    </PreviewPanel>
     <FilterPanel
       v-if="range"
       v-model:open="filterOpen"
@@ -258,7 +324,7 @@ watch(sheetName, () => {
       :display-text="displayText"
       @apply="applyFilter"
     />
-    <div ref="scroll" class="table-wrap" tabindex="0" @scroll.passive="onScroll">
+    <div ref="scroll" class="table-wrap" tabindex="0" @pointerdown="clearLocated" @scroll.passive="onScroll">
       <div
         v-if="rows.length"
         class="sheet-surface"
@@ -314,6 +380,7 @@ watch(sheetName, () => {
                   :class="{
                     'excel-find-hit': find.marked(cell.address),
                     'excel-range-cell': selected(cell.address),
+                    'excel-locate-target': locatedAddress === cell.address,
                   }"
                   @click="selectCell(cell.address, $event)"
                   :style="cell.style"

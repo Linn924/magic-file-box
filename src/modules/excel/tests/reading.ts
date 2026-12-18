@@ -135,10 +135,11 @@ export async function checkReading(c: Parameters<Suite>[0]) {
       "document.querySelector('.excel-find-panel p')?.textContent.includes('G1')&&!document.querySelector('th[data-column=\"6\"]')",
     );
     await c.click(win, '.search-close');
+    await c.click(win, '.excel-locate-toggle');
     await set('定位单元格', 'A1');
     await c.evaluate(
       win,
-      "document.querySelector('.cell-locate-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))",
+      "document.querySelector('.excel-locate-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))",
     );
     await c.check(
       win,
@@ -213,7 +214,7 @@ export async function checkReading(c: Parameters<Suite>[0]) {
         `(()=>{const data=new DataTransfer();data.setData('application/x-file-preview-tab',${JSON.stringify(id)});document.querySelector('main').dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}));})()`,
       );
       const filtered =
-        "!!document.querySelector('td[data-address=A4]')&&!document.querySelector('td[data-address=A2],td[data-address=A3],td[data-address=A5],td[data-address=A6]')&&!!document.querySelector('.excel-filter-reset')";
+        "!!document.querySelector('td[data-address=A4]')&&!document.querySelector('td[data-address=A2],td[data-address=A3],td[data-address=A5],td[data-address=A6]')&&document.querySelector('.excel-filter-badge')?.textContent.trim()==='2'&&!!document.querySelector('.excel-filter-reset svg')&&!document.querySelector('.excel-filter-reset')?.textContent.trim()";
       await c.check(receiver, 'temporary filter survives window transfer', filtered);
       await c.click(receiver, '.tab .tab-name', 'data.json');
       await evictInactivePreviews(c, receiver);

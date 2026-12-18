@@ -228,91 +228,63 @@
   flex-shrink: 0;
 }
 .excel-tools .preview-tool-group {
-  gap: 6px;
+  gap: 2px;
 }
-.excel-tools .cell-locate {
+.excel-filter-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
   flex-shrink: 0;
 }
-.excel-tools .cell-locate-input {
-  width: 68px;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  background-color: var(--field-bg);
-  color: var(--field-text);
-  font-size: 12px;
-  outline: none;
-}
-.excel-tools .freeze-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  font-size: 12px;
-  color: var(--text);
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
+.excel-filter-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
   user-select: none;
 }
-.excel-tools .freeze-toggle input[type="checkbox"] {
-  margin: 0;
-  cursor: pointer;
-  outline: none;
+html[data-theme="dark"] .excel-filter-badge {
+  color: #0c1218;
 }
-.excel-tools .excel-filter-toggle,
-.excel-tools .excel-filter-reset {
-  display: inline-flex;
+.excel-locate-form {
+  display: flex;
+  gap: 8px;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.excel-locate-form label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.excel-locate-form input {
+  flex: 1 1 80px;
+  min-width: 80px;
+  width: auto;
   height: 28px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-  outline: none;
+  color: var(--field-text);
+  background-color: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  padding: 0 6px;
 }
-.excel-tools .excel-filter-toggle:hover:not(:disabled),
-.excel-tools .excel-filter-reset:hover:not(:disabled) {
-  background: var(--hover-bg);
-  border-color: var(--hover-border);
-}
-.excel-tools .excel-filter-toggle.is-active {
-  background: var(--active-bg);
-  border-color: var(--active-border);
-  color: var(--accent);
-}
-.excel-tools .excel-filter-toggle:disabled,
-.excel-tools .excel-filter-reset:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.excel-tools .excel-btn-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-.excel-tools .excel-btn-icon svg {
-  display: block;
-  width: 14px;
-  height: 14px;
+.excel-locate-form p {
+  flex-basis: 100%;
+  color: var(--danger);
+  margin: 0;
 }
 .sheet-surface.freeze-row .spreadsheet thead th {
   position: sticky;
@@ -343,4 +315,5 @@
 .excel-text-box{display:block}.excel-text-rotated{display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%}
 .sheet-footer .sheets{flex:1;min-width:80px;min-height:28px;padding:0;border:0;background:transparent;gap:2px}.sheet-footer .sheets button{max-width:150px;overflow:hidden;text-overflow:ellipsis;border-radius:3px 3px 0 0}.sheet-footer .sheets button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sheet-footer>span{white-space:nowrap;font-size:11px}.sheet-footer{gap:8px;flex-shrink:0}
 .spreadsheet td.excel-find-hit{outline:2px solid var(--hit-active-ring);outline-offset:-2px;box-shadow:inset 0 0 0 999px var(--paper-hit-bg)}
+.spreadsheet td.excel-locate-target{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 14%,transparent)}
 .spreadsheet td.excel-range-cell { box-shadow: inset 0 0 0 2px var(--accent); }

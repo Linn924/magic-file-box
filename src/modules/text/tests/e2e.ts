@@ -29,8 +29,16 @@ const suite: Suite = async (c) => {
     assert.equal(await c.evaluate(syntax,"[...document.querySelectorAll('.line-body')].map(el=>el.textContent).join('\\n')"),expected,'source preserved for '+ext);c.close(syntax);
   }
   for(const [name,bytes,encoding] of [['audit-gbk.txt',Buffer.from('d6d0cec4','hex'),'gb18030'],['audit-le.txt',Buffer.concat([Buffer.from([255,254]),Buffer.from('中文','utf16le')]),'utf-16le'],['audit-be.txt',Buffer.concat([Buffer.from([254,255]),Buffer.from('中文','utf16le').swap16()]),'utf-16be']] as const){
-    writeFileSync(c.fixture(name),bytes);const encoded=await c.open(name);await c.check(encoded,'text encoding '+encoding,`document.querySelector('[aria-label=文本编码]').value==='${encoding}'&&document.querySelector('.line-body').textContent==='中文'`);c.close(encoded);
+    writeFileSync(c.fixture(name),bytes);const encoded=await c.open(name);await c.check(encoded,'text encoding '+encoding,`!document.querySelector('.text-tools select')&&document.querySelector('[aria-label=文本编码]')?.dataset.encoding==='${encoding}'&&document.querySelector('.line-body').textContent==='中文'`);c.close(encoded);
   }
+  const encWin = await c.open('text.txt');
+  await c.check(encWin, 'text toolbar groups search+locate, line numbers, and language+encoding', "!!document.querySelector('[data-text-group=query] .text-search-toggle')&&!!document.querySelector('[data-text-group=query] .text-go-toggle')&&!!document.querySelector('[data-text-group=display] .text-lines-toggle')&&document.querySelectorAll('[data-text-group=display] button').length===1&&!!document.querySelector('[data-text-group=format] .text-lang-toggle')&&!!document.querySelector('[data-text-group=format] .text-encoding-toggle')");
+  await c.check(encWin, 'encoding toggle uses flat style without outline', "(()=>{const b=document.querySelector('.text-encoding-toggle');b.focus();return getComputedStyle(b).outlineStyle==='none'})()");
+  await c.click(encWin, '.text-encoding-toggle');
+  await c.check(encWin, 'encoding popover opens with unified styling', "!!document.querySelector('.text-encoding-popover')&&document.querySelectorAll('.text-encoding-popover .text-lang-opt').length===4");
+  await c.click(encWin, '.text-encoding-popover .text-lang-opt[data-encoding="gb18030"]');
+  await c.check(encWin, 'encoding popover updates selected encoding', "!document.querySelector('.text-encoding-popover')&&document.querySelector('.text-encoding-toggle')?.dataset.encoding==='gb18030'");
+  c.close(encWin);
     const text = await c.open("text.txt");
   await c.check(
     text,

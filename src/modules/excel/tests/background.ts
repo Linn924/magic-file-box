@@ -31,7 +31,9 @@ const suite: Suite = async c => {
     c.pass(path.extname(file)+' worker heartbeat '+JSON.stringify(beats));
     if (file === csv) await c.check(win, 'CSV worker preserves quoted commas and multiline values', "document.querySelector('td[data-address=B1]').textContent.includes('quoted, value')&&document.querySelector('td[data-address=C1]').textContent.includes('two\\nlines')");
     const last=file===xlsx?'L50000':'H100000',expected=file===xlsx?'599999':'100004';
-    await c.evaluate(win, `(()=>{const input=document.querySelector('.cell-locate-input');input.value='${last}';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.cell-locate button').click()})()`);
+    await c.click(win, '.excel-locate-toggle');
+    await c.check(win, 'locate dialog ready for chunked sheet', "!!document.querySelector('.excel-locate-form .cell-locate-input')");
+    await c.evaluate(win, `(()=>{const input=document.querySelector('.excel-locate-form .cell-locate-input');input.value='${last}';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.excel-locate-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()`);
     await c.check(win, 'chunked transfer preserves the final cell', `document.querySelector('td[data-address=${last}]')?.textContent==='${expected}'`);
     if (before !== digest()) throw Error('Background source modified');
     c.close(win);
