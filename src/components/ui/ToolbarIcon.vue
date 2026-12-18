@@ -31,6 +31,8 @@ const paths:Record<string,string>={
   'freeze-col':'M2 3h12v10H2V3M6 3v10M4 5.5v5M6 7.5h8',
   filter:'M2.25 3.25h11.5L9.5 8.2v4.05l-3 1.5V8.2L2.25 3.25Z',
   'filter-clear':'M2 3h10l-3.5 4.2v4.3l-2.5 1.2V7.2L2 3M10.5 9.5l3.5 3.5M14 9.5l-3.5 3.5',
+  'fit-width':'M2.5 3v10M13.5 3v10M4.5 8h7M6.5 6 4.5 8l2 2M9.5 6l2 2-2 2',
+  'fit-page':'M2.5 2.5h11v11h-11V2.5M5 5h2.5M5 5v2.5M11 11H8.5M11 11V8.5',
 };
 </script>
 <template><svg class="tool-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" :stroke-width="name==='more'?3:1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="paths[name]||paths.more" /></svg></template>

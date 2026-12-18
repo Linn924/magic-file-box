@@ -2,6 +2,7 @@ import {evictInactivePreviews} from '../../../../tests/previewPressure';
 import {writeFileSync} from 'node:fs';
 import type {Suite} from '../../../../tests/context';
 import {linkFixture} from './linkFixture';
+import {selectFit as setPdfFit, setZoom, zoomValueExpr} from '../../../../tests/zoomHelper';
 export function spreadFixture(file:string,count=81,mixed=false){
   const objects=['<< /Type /Catalog /Pages 2 0 R >>',`<< /Type /Pages /Kids [${Array.from({length:count},(_,i)=>`${4+i*2} 0 R`).join(' ')}] /Count ${count} >>`,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   for(let i=0;i<count;i++){
@@ -12,7 +13,7 @@ export function spreadFixture(file:string,count=81,mixed=false){
   let pdf='%PDF-1.4\n';const offsets=objects.map((object,i)=>{const offset=Buffer.byteLength(pdf);pdf+=`${i+1} 0 obj\n${object}\nendobj\n`;return offset;});const xref=Buffer.byteLength(pdf);pdf+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n${offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;writeFileSync(file,pdf);
 }
 const suite:Suite=async c=>{
-  const zoom=async(win:import('electron').BrowserWindow,value:number)=>{await c.evaluate(win,`(()=>{const i=document.querySelector('.zoom-control input');i.value='${value}';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))})()`);await c.pause(220);};
+  const zoom=async(win:import('electron').BrowserWindow,value:number)=>{await setZoom(c,win,value);await c.pause(220);};
   const jump=async(win:import('electron').BrowserWindow,page:number)=>c.evaluate(win,`(()=>{const i=document.querySelector('.page-nav input');i.value='${page}';i.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   const paired="(()=>{const row=[...document.querySelectorAll('.pdf-row')].find(r=>r.dataset.pages==='3,4');if(!row)return false;const pages=row.querySelectorAll('.pdf-page'),a=pages[0].getBoundingClientRect(),b=pages[1].getBoundingClientRect(),root=document.querySelector('.pdf-scroll').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&b.left>=a.right+23&&row.getBoundingClientRect().width<=root.width-52&&[...pages].every(p=>p.querySelector('canvas').width>0)})()";
   spreadFixture(c.fixture('spread-reading.pdf'));
@@ -25,14 +26,14 @@ const suite:Suite=async c=>{
     if(await c.evaluate(win,"document.querySelector('.pdf-scroll').dataset.layout==='single'"))break;
     await c.evaluate(win,"document.querySelector('.pdf-scroll').dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:-100,bubbles:true,cancelable:true}))");await c.pause(180);
   }
-  await c.check(win,'Ctrl wheel enlargement automatically restores single layout',"Number(document.querySelector('.zoom-control input').value)>50&&document.querySelector('.pdf-scroll').dataset.layout==='single'&&document.querySelector('.page-nav input').value==='4'");
+  await c.check(win,'Ctrl wheel enlargement automatically restores single layout',`Number(${zoomValueExpr()})>50&&document.querySelector('.pdf-scroll').dataset.layout==='single'&&document.querySelector('.page-nav input').value==='4'`);
   for(let i=0;i<6;i++){
     if(await c.evaluate(win,"document.querySelector('.pdf-scroll').dataset.layout==='double'"))break;
     await c.evaluate(win,"document.querySelector('.pdf-scroll').dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:100,bubbles:true,cancelable:true}))");await c.pause(180);
   }
   await c.check(win,'Ctrl wheel shrink automatically returns to double layout',paired);
   await zoom(win,50);
-  await c.evaluate(win,"document.querySelector('.pdf-scroll').dispatchEvent(new WheelEvent('wheel',{deltaY:20,bubbles:true,cancelable:true}))");await c.check(win,'ordinary content wheel leaves zoom unchanged',"document.querySelector('.zoom-control input').value==='50'");
+  await c.evaluate(win,"document.querySelector('.pdf-scroll').dispatchEvent(new WheelEvent('wheel',{deltaY:20,bubbles:true,cancelable:true}))");await c.check(win,'ordinary content wheel leaves zoom unchanged',`${zoomValueExpr()}==='50'`);
   await jump(win,80);await c.check(win,'right page 80 lands in its physical pair',"document.querySelector('.page-nav input').value==='80'&&[...document.querySelectorAll('.pdf-row')].some(r=>r.dataset.pages==='79,80'&&[...r.querySelectorAll('canvas')].every(c=>c.width>0))");
   await jump(win,81);await c.check(win,'odd last page has no blank partner',"document.querySelector('.page-nav input').value==='81'&&document.querySelector('.pdf-page[data-page=\"80\"]')?.parentElement.dataset.pages==='81'");
   await c.check(win,'long double layout keeps DOM and bitmap pixels bounded',"document.querySelectorAll('.pdf-page').length<24&&Number(document.documentElement.dataset.pdfCanvasPixels)<=Number(document.documentElement.dataset.pdfCanvasBudget)&&[...document.querySelectorAll('.pdf-page canvas')].every(c=>c.width*c.height<=6000000)");
@@ -48,7 +49,7 @@ const suite:Suite=async c=>{
   await c.click(win,'.pdf-rotate');await c.click(win,'.pdf-rotate');await c.click(win,'.pdf-rotate');await c.check(win,'full rotation cycle restores automatic double rows',paired);
   await zoom(win,70);win.setSize(720,750);await c.check(win,'narrow resize splits a pair automatically',"document.querySelector('.pdf-scroll').dataset.layout==='single'&&document.querySelector('.page-nav input').value==='4'");win.setSize(1000,750);await c.check(win,'wider resize restores pairs',paired);
   await c.click(win,'.pdf-nav-toggle');await c.check(win,'navigation sidebar width automatically splits pair',"document.querySelector('.pdf-scroll').dataset.layout==='single'&&document.querySelector('.page-nav input').value==='4'");await c.click(win,'.pdf-nav-toggle');await c.check(win,'closing sidebar restores fitting pair',paired);
-  const selectFit=async(mode:'original'|'width'|'page')=>{await c.click(win,'.fit-control-toggle');await c.click(win,`.fit-control-popover [data-fit="${mode}"]`);};
+  const selectFit=async(mode:'original'|'width'|'page')=>{await setPdfFit(c,win,mode);};
   await selectFit('width');await c.check(win,'fit width at 100 percent uses single pages',"document.querySelector('.pdf-scroll').dataset.layout==='single'&&document.querySelector('.page-nav input').value==='4'");await zoom(win,40);await c.check(win,'fit width scaling below half permits pair',paired);
   await selectFit('page');await c.check(win,'fit page respects height and keeps both pages visible',"(()=>{const root=document.querySelector('.pdf-scroll'),row=[...root.querySelectorAll('.pdf-row')].find(r=>r.dataset.pages==='3,4');return !!row&&parseFloat(row.style.height)<=root.clientHeight&&row.querySelectorAll('.pdf-page').length===2})()");
   await selectFit('original');await zoom(win,50);await c.check(win,'reader returns to original scale pairing',paired);

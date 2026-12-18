@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import type { Suite } from '../../../../tests/context';
+import { setZoom } from '../../../../tests/zoomHelper';
 import { performanceFixture } from './performanceFixture';
 import { longFixture } from './longFixture';
 
@@ -63,7 +64,7 @@ const suite: Suite = async c => {
         }
       }
       const zStart=performance.now();
-      await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='137';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
+      await setZoom(c,win,137);
       await c.pause(250);
       await c.check(win,scenario+' zoom remains painted',"[...document.querySelectorAll('.pdf-page canvas')].some(c=>c.width>0)&&!document.querySelector('.error')");
       zoomMs=Math.round(performance.now()-zStart);

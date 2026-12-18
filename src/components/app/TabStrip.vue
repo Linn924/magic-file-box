@@ -17,25 +17,50 @@ async function alignActiveTab(mode: "center" | "nearest" = "nearest") {
   await nextTick();
   const bar = tabsNav.value;
   if (!bar) return;
-  const tab = bar.querySelector<HTMLElement>(".tab.active");
-  if (!tab) return;
+  const tabs = Array.from(bar.querySelectorAll<HTMLElement>(".tab"));
+  const index = tabs.findIndex((el) => el.classList.contains("active"));
+  if (index < 0) return;
+  const tab = tabs[index];
+  const barRect = bar.getBoundingClientRect();
+  const origin = barRect.left + bar.clientLeft;
+  const leftOf = (el: HTMLElement) => el.getBoundingClientRect().left - origin + bar.scrollLeft;
+  const rightOf = (el: HTMLElement) => leftOf(el) + el.getBoundingClientRect().width;
+  const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+  const clamp = (value: number) => Math.max(0, Math.min(maxScroll, Math.round(value)));
+
+  const tabLeft = leftOf(tab);
+  const tabRight = rightOf(tab);
   if (mode === "center") {
-    const left =
-      tab.offsetLeft + tab.offsetWidth / 2 - bar.clientWidth / 2;
-    bar.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    const left = tabLeft + (tabRight - tabLeft) / 2 - bar.clientWidth / 2;
+    bar.scrollTo({ left: clamp(left), behavior: "smooth" });
     return;
   }
-  const tabLeft = tab.offsetLeft;
-  const tabRight = tabLeft + tab.offsetWidth;
+
   const viewLeft = bar.scrollLeft;
   const viewRight = viewLeft + bar.clientWidth;
-  if (tabLeft < viewLeft + 8)
-    bar.scrollTo({ left: Math.max(0, tabLeft - 12), behavior: "smooth" });
-  else if (tabRight > viewRight - 8)
-    bar.scrollTo({
-      left: tabRight - bar.clientWidth + 12,
-      behavior: "smooth",
-    });
+  const prev = tabs[index - 1];
+  const next = tabs[index + 1];
+  const prevHidden = !!prev && leftOf(prev) < viewLeft - 1;
+  const nextHidden = !!next && rightOf(next) > viewRight + 1;
+  const isVisualLeftmost = !prev || leftOf(prev) < viewLeft + 4;
+  const isVisualRightmost = !next || rightOf(next) > viewRight - 4;
+
+  let target: number | undefined;
+  if (isVisualLeftmost && prevHidden && prev) {
+    const candidate = clamp(leftOf(prev));
+    target = tabRight <= candidate + bar.clientWidth + 1 ? candidate : clamp(tabLeft);
+  } else if (isVisualRightmost && nextHidden && next) {
+    const candidate = clamp(rightOf(next) - bar.clientWidth);
+    target = tabLeft >= candidate - 1 ? candidate : clamp(tabRight - bar.clientWidth);
+  } else if (tabLeft < viewLeft) {
+    target = clamp(tabLeft);
+  } else if (tabRight > viewRight) {
+    target = clamp(tabRight - bar.clientWidth);
+  }
+
+  if (target !== undefined && Math.abs(target - viewLeft) > 0.5) {
+    bar.scrollTo({ left: target, behavior: "smooth" });
+  }
 }
 
 defineExpose<TabStripHandle>({align: alignActiveTab});

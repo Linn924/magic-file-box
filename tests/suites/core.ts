@@ -6,6 +6,7 @@ import type { Suite } from "../context";
 import {checkTabbarLayout} from '../tabbarLayout';
 import {SettingsStore} from '../../electron/settings';
 import {trayMenu} from '../trayMenuDriver';
+import {setZoom, selectFit, zoomValueExpr} from '../zoomHelper';
 import {checkStartupTheme} from '../startupTheme';
 const suite: Suite = async (c) => {
   const cleanHome = "!!document.querySelector('.welcome > .dropzone') && document.querySelectorAll('.welcome > *').length===3";
@@ -293,10 +294,7 @@ const suite: Suite = async (c) => {
   );
   await c.click(source, ".text-encoding-toggle");
   await c.click(source, '.text-encoding-popover .text-lang-opt[data-encoding="gb18030"]');
-  await c.evaluate(
-    source,
-    "(()=>{const z=document.querySelector('.zoom-control input');z.value='137';z.dispatchEvent(new Event('change',{bubbles:true}))})()",
-  );
+  await setZoom(c, source, 137);
   await c.evaluate(
     target,
     `(()=>{const data=new DataTransfer();data.setData('application/x-file-preview-tab',${JSON.stringify(id)});document.querySelector('main').dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}))})()`,
@@ -309,7 +307,7 @@ const suite: Suite = async (c) => {
   await c.check(
     target,
     "transfer retains custom zoom",
-    `document.querySelector('[data-file-id="${id}"] .zoom-control input').value==='137'`,
+    `${zoomValueExpr(`[data-file-id="${id}"]`)}==='137'`,
   );
   await c.pause(250);
   if (!source.isDestroyed()) throw Error("Empty source window was not closed");
@@ -326,8 +324,7 @@ const suite: Suite = async (c) => {
   );
   c.close(target);
   const fitSource = await c.open('document.pdf');
-  await c.click(fitSource, '.fit-control-toggle');
-  await c.click(fitSource, '.fit-control-popover [data-fit="width"]');
+  await selectFit(c, fitSource, 'width');
   const fitTarget = await c.open('text.txt');
   const fitId = await c.evaluate<string>(fitSource, "document.querySelector('.preview-tab').dataset.fileId");
   await c.evaluate(fitTarget, `(()=>{const d=new DataTransfer();d.setData('application/x-file-preview-tab',${JSON.stringify(fitId)});document.querySelector('main').dispatchEvent(new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true}))})()`);

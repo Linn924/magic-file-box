@@ -41,7 +41,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "Word wheel does not zoom",
-      "document.querySelector('.zoom-control input').value==='100'",
+      "document.querySelector('.zoom-control')?.dataset.zoom==='100'",
     );
     await c.snapshot(win, name === "legacy.doc" ? "doc-legacy" : "word");
     c.close(win);

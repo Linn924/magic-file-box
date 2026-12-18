@@ -246,8 +246,8 @@ export function useApplication() {
         const tab = document.querySelector(`[data-file-id="${id}"]`);
         const zoom =
           Number(
-            tab?.querySelector<HTMLInputElement>(".zoom-control input")?.value,
-          ) || 100;
+            tab?.querySelector<HTMLElement>(".zoom-control")?.dataset.zoom,
+          ) || file.view?.zoom || 100;
         const scroll = active.value===id?Array.from(
           tab?.querySelectorAll<HTMLElement>(
             ".pdf-scroll,.slide-scroll,.document-scroll,.table-wrap,.text-scroll,.image",

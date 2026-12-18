@@ -1,16 +1,12 @@
 import type { Suite,TestContext } from "../context";
 import type { BrowserWindow } from 'electron';
 import {fixtureInScope} from '../scope';
+import {selectFit, setZoom, zoomValueExpr} from '../zoomHelper';
 const suite = async (c:TestContext,pdfOnly=false) => {
-  const state=(mode:string|undefined,zoom:number)=>`document.querySelector('.zoom-control input').value==='${zoom}'${mode?`&&document.querySelector('[aria-label=页面适配]')?.dataset.fit==='${mode}'`:''}`;
-  async function selectFit(win:BrowserWindow,mode:string){
-    await c.evaluate(win,"document.querySelector('.fit-control-toggle').click()");
-    await c.click(win,`.fit-control-popover [data-fit="${mode}"]`);
-  }
+  const state=(mode:string|undefined,zoom:number)=>`${zoomValueExpr()}==='${zoom}'${mode?`&&document.querySelector('[aria-label=页面适配]')?.dataset.fit==='${mode}'`:''}`;
   async function choose(win:BrowserWindow,mode:string|undefined,zoom:number){
-    if(mode)await selectFit(win,mode);
-    await c.evaluate(win,`(()=>{const input=document.querySelector('.zoom-control input');input.focus();input.value='${zoom}';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await c.evaluate(win,"(()=>{const input=document.querySelector('.zoom-control input');input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));input.blur();})()");
+    if(mode)await selectFit(c,win,mode as 'original'|'width'|'page');
+    await setZoom(c,win,zoom);
     await c.check(win,`reading selection is ${mode??'zoom'} at ${zoom}%`,state(mode,zoom));
   }
   async function roundTrip(win:BrowserWindow,name:string,mode:string|undefined,zoom:number){
@@ -35,8 +31,8 @@ const suite = async (c:TestContext,pdfOnly=false) => {
     "document.documentElement.classList.contains('immersive')&&getComputedStyle(document.querySelector('.tabs')).display==='none'&&document.querySelector('.pdf-scroll').clientHeight>=innerHeight-2",
   );
   await c.check(win,'PDF immersive entry preserves default display and custom zoom',state('original',137));
-  for (const mode of ["width", "page"]) {
-    await selectFit(win,mode);
+  for (const mode of ["width", "page"] as const) {
+    await selectFit(c,win,mode);
     await c.pause(250);
     await c.check(
       win,
@@ -82,8 +78,8 @@ const suite = async (c:TestContext,pdfOnly=false) => {
       preview,
       `(()=>{const r=${expression}.getBoundingClientRect();return r.width/r.height})()`,
     );
-    for (const mode of ["width", "page"]) {
-      await selectFit(preview,mode);
+    for (const mode of ["width", "page"] as const) {
+      await selectFit(c,preview,mode);
       await c.pause(200);
       await c.check(
         preview,

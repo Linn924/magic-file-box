@@ -1,4 +1,5 @@
 import {evictInactivePreviews} from '../../../../tests/previewPressure';
+import {setZoom} from '../../../../tests/zoomHelper';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import JSZip from 'jszip';
@@ -81,7 +82,7 @@ const suite: Suite = async c => {
     await c.check(win,'DOCX search stays visible in a narrow dark window',"document.querySelector('.word-search-count').textContent.includes('1 / 3')&&"+visible);
     await search('页眉目标');await c.check(win,'DOCX first-page header search is not obscured by the floating panel',visible);
     await search('跨格式搜索');await c.check(win,'DOCX query returns to its first match before zooming',"document.querySelector('.word-search-count').textContent.includes('1 / 3')&&"+visible);
-    await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='200';z.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await setZoom(c,win,200);
     await c.click(win,'.word-find-next');await c.check(win,'DOCX search navigation accounts for 200 percent zoom',"document.querySelector('.word-search-count').textContent.includes('2 / 3')&&"+visible);
     await c.snapshot(win,'docx-search-outline-narrow-dark');
     assert.deepEqual(readFileSync(c.fixture(name)),original);

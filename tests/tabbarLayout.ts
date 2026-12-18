@@ -17,6 +17,24 @@ export async function checkTabbarLayout(c:TestContext){
     await c.check(win,'native scrollbar drag moves tabs without moving actions',`(()=>{const s=document.querySelector('.tab-settings').getBoundingClientRect(),a=document.querySelector('.tab-add-file').getBoundingClientRect();return document.querySelector('.tabs').scrollLeft>100&&Math.abs(s.right-${fixed.right})<1&&Math.abs(a.left-${fixed.add})<1})()`);
     await c.check(win,'fixed controls hit-test as themselves',"[...document.querySelectorAll('.tab-actions button')].every(b=>{const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return hit===b||b.contains(hit)})");
     await c.evaluate(win,"document.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',ctrlKey:true,bubbles:true,cancelable:true}))");await c.pause(350);await c.check(win,'active tab stays visible after switching in an overflow strip',"(()=>{const a=document.querySelector('.tab.active').getBoundingClientRect(),n=document.querySelector('.tabs').getBoundingClientRect();return a.left>=n.left-2&&a.right<=n.right+2})()");
+    await c.evaluate(win, "(()=>{const nav=document.querySelector('.tabs'),t=nav.querySelectorAll('.tab')[2];nav.scrollTo({left:t.offsetLeft,behavior:'instant'})})()");
+    await c.pause(80);
+    const rightPick = await c.evaluate<number>(win, "(()=>{const nav=document.querySelector('.tabs'),nr=nav.getBoundingClientRect(),tabs=[...nav.querySelectorAll('.tab')];let idx=-1;tabs.forEach((t,i)=>{const r=t.getBoundingClientRect();if(r.left>=nr.left-1&&r.right<=nr.right+1)idx=i;});return idx;})()");
+    await c.evaluate(win, `document.querySelectorAll('.tab')[${rightPick}].click()`);
+    await c.pause(450);
+    await c.check(
+      win,
+      'clicking rightmost visible tab reveals exactly one next tab without leaking the one after',
+      `(()=>{const nav=document.querySelector('.tabs'),nr=nav.getBoundingClientRect(),tabs=[...nav.querySelectorAll('.tab')],next=tabs[${rightPick}+1].getBoundingClientRect(),after=tabs[${rightPick}+2].getBoundingClientRect();return next.right<=nr.right+1.5 && after.left>=nr.right-1.5})()`,
+    );
+    const leftPick = await c.evaluate<number>(win, "(()=>{const nav=document.querySelector('.tabs'),nr=nav.getBoundingClientRect(),tabs=[...nav.querySelectorAll('.tab')];return tabs.findIndex(t=>{const r=t.getBoundingClientRect();return r.left>=nr.left-1&&r.right<=nr.right+1;});})()");
+    await c.evaluate(win, `document.querySelectorAll('.tab')[${leftPick}].click()`);
+    await c.pause(450);
+    await c.check(
+      win,
+      'clicking leftmost visible tab reveals exactly one previous tab without leaking the one before',
+      `(()=>{const nav=document.querySelector('.tabs'),nr=nav.getBoundingClientRect(),tabs=[...nav.querySelectorAll('.tab')],prev=tabs[${leftPick}-1].getBoundingClientRect(),before=tabs[${leftPick}-2].getBoundingClientRect();return prev.left>=nr.left-1.5 && before.right<=nr.left+1.5})()`,
+    );
     await c.snapshot(win,'tabbar-overflow-fixed-actions');
     for(const scale of [1.25,1.5]){win.webContents.setZoomFactor(scale);await c.pause(150);await c.check(win,'scaled tabs retain height and controls '+scale,"(()=>{const row=document.querySelector('.tabbar'),nav=document.querySelector('.tabs'),r=row.getBoundingClientRect(),s=document.querySelector('.tab-settings').getBoundingClientRect();return nav.scrollHeight<=nav.clientHeight+1&&Math.abs(s.right-(r.right-8))<2&&[...nav.querySelectorAll('.tab')].every(t=>Math.abs(t.getBoundingClientRect().height-32)<1)})()");}
     win.webContents.setZoomFactor(priorZoom);await c.pause(150);

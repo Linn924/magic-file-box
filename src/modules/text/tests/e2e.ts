@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import type { Suite } from "../../../../tests/context";
+import { setZoom, zoomValueExpr } from "../../../../tests/zoomHelper";
 import markdownLinks from './markdownLinks';
 import markdownReading from './markdownReading';
 import markdownTables from './markdownTables';
@@ -22,7 +23,7 @@ const suite: Suite = async (c) => {
   c.close(audit);
     const longName='audit-long-lines.txt';writeFileSync(c.fixture(longName),['long '+('x'.repeat(12000)),...Array.from({length:5000},(_,i)=>'row '+i+' END')].join('\n'));
   const long=await c.open(longName);await c.check(long,'long text keeps rendered row count bounded',"document.querySelectorAll('.text-line').length<100");
-  await c.evaluate(long,"(()=>{const r=document.querySelector('.text-scroll');r.scrollTop=r.scrollHeight})()");await c.check(long,'long wrapped first line cannot hide final source line',"[...document.querySelectorAll('.line-body')].some(el=>el.textContent==='row 4999 END')");await c.evaluate(long,"(()=>{const z=document.querySelector('.zoom-control input');z.value='175';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");await c.pause(100);await c.evaluate(long,"(()=>{const r=document.querySelector('.text-scroll');r.scrollTop=r.scrollHeight})()");await c.check(long,'long text end remains reachable after software zoom',"[...document.querySelectorAll('.line-body')].some(el=>el.textContent==='row 4999 END')&&document.querySelectorAll('.text-line').length<100");c.close(long);
+  await c.evaluate(long,"(()=>{const r=document.querySelector('.text-scroll');r.scrollTop=r.scrollHeight})()");await c.check(long,'long wrapped first line cannot hide final source line',"[...document.querySelectorAll('.line-body')].some(el=>el.textContent==='row 4999 END')");await setZoom(c,long,175);await c.pause(100);await c.evaluate(long,"(()=>{const r=document.querySelector('.text-scroll');r.scrollTop=r.scrollHeight})()");await c.check(long,'long text end remains reachable after software zoom',"[...document.querySelectorAll('.line-body')].some(el=>el.textContent==='row 4999 END')&&document.querySelectorAll('.text-line').length<100");c.close(long);
     for(const [ext,source] of [['txt','a\n\nb'],['ts','const a: string = "42 span"; // class'],['css','.a { color: #aabbcc; content: "span"; }'],['xml','<node id="42">&amp;</node>'],['ini','[section]\nkey=42'],['toml','[table]\nkey="42"'],['yaml','value: true\n# comment'],['json','{"name":"span", "value":42}']] as const){
     const name='audit-source-'+ext+'.'+ext;writeFileSync(c.fixture(name),source);const syntax=await c.open(name);
     const expected=ext==='json'?JSON.stringify(JSON.parse(source),null,2):source;
@@ -70,7 +71,7 @@ const suite: Suite = async (c) => {
   await c.check(
     text,
     "text wheel does not zoom",
-    "document.querySelector('.zoom-control input').value==='100'",
+    `${zoomValueExpr()}==='100'`,
   );
   c.close(text);
   for (const [file, needle] of [
@@ -93,7 +94,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "text wheel does not zoom",
-      "document.querySelector('.zoom-control input').value==='100'",
+      `${zoomValueExpr()}==='100'`,
     );
     c.close(win);
   }
@@ -108,7 +109,7 @@ const suite: Suite = async (c) => {
   await c.check(
     md,
     "text wheel does not zoom",
-    "document.querySelector('.zoom-control input').value==='100'",
+    `${zoomValueExpr()}==='100'`,
   );
   await c.click(md,'.text-search-toggle');await c.check(md,'Markdown query keeps rendered reading and line-control state',"document.querySelector('.text-lines-toggle').disabled&&!!document.querySelector('.markdown h1')");await c.click(md,'.search-close');await c.click(md,'.md-source-toggle');await c.check(md,'Markdown source view has usable line numbers',"!document.querySelector('.text-lines-toggle').disabled&&!!document.querySelector('.line-no')");await c.click(md,'.md-source-toggle');await c.check(md,'Markdown rendered view restores line-control state',"!!document.querySelector('.markdown h1')&&document.querySelector('.text-lines-toggle').disabled");
   c.close(md);

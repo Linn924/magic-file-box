@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import type {Suite} from '../../../../tests/context';
+import {setZoom} from '../../../../tests/zoomHelper';
 
 const suite: Suite = async c => {
   const name = 'search-distant-json-v1.json';
@@ -74,7 +75,7 @@ const suite: Suite = async c => {
     await c.check(long, 'virtual JSON search materializes and reveals an offscreen match', "document.querySelector('.text-search-count').textContent.includes('1 / 2') && document.querySelectorAll('.text-line').length < 100 && " + visible);
     await c.click(long, '.text-find-next');
     await c.check(long, 'virtual JSON next navigation reaches a distant result', "document.querySelector('.text-search-count').textContent.includes('2 / 2') && document.querySelectorAll('.text-line').length < 100 && " + visible);
-    await c.evaluate(long, "(() => {const z=document.querySelector('.zoom-control input');z.value='175';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
+    await setZoom(c, long, 175);
     await search(long, 'wrapped-target');
     await c.check(long, 'virtual JSON search reaches the end of a tall wrapped line at 175 percent', "document.querySelector('.text-search-count').textContent.includes('1 / 1') && " + visible);
     await c.evaluate(long, `async function change(){const input=document.querySelector('.text-search-input');input.value=${JSON.stringify(marker)};input.dispatchEvent(new Event('input',{bubbles:true}));await Promise.resolve();input.value='wrapped-target';input.dispatchEvent(new Event('input',{bubbles:true}));} change()`);

@@ -1,6 +1,7 @@
 import { checkReading } from './reading';
 import type { Suite } from "../../../../tests/context";
 import { checkResize } from "../../../../tests/resize";
+import { setZoom, zoomValueExpr } from "../../../../tests/zoomHelper";
 const suite: Suite = async (c) => {
   await checkReading(c);
   let win = await c.open("styled.xlsx");
@@ -29,7 +30,7 @@ const suite: Suite = async (c) => {
   await c.check(
     win,
     "Excel wheel does not zoom",
-    "document.querySelector('.zoom-control input').value==='100'",
+    `${zoomValueExpr()}==='100'`,
   );
   const retainedWidth = await c.evaluate<number>(win, "document.querySelectorAll('thead th')[1].getBoundingClientRect().width");
   const originalSheet = await c.evaluate<string>(win, "document.querySelector('.sheets button.active').textContent.trim()");
@@ -103,7 +104,7 @@ const suite: Suite = async (c) => {
   );
   await c.evaluate(win, "document.querySelector('.table-wrap').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true}))");
   await c.check(win, "clicking table clears Excel locate highlight", "!document.querySelector('.excel-locate-target')");
-  await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='200';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
+  await setZoom(c,win,200);
   await c.evaluate(win,"window.dispatchEvent(new KeyboardEvent('keydown',{key:'g',ctrlKey:true,bubbles:true,cancelable:true}))");
   await c.check(win, "Ctrl+G opens Excel locate panel", "!!document.querySelector('.excel-locate-form .cell-locate-input')");
   await c.evaluate(win,"(()=>{const i=document.querySelector('.excel-locate-form .cell-locate-input');i.value='B150';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.excel-locate-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()");
@@ -115,7 +116,7 @@ const suite: Suite = async (c) => {
     "!document.querySelector('.excel-inline-input,.excel-cell-input,.excel-edit-toggle,.excel-save-copy,[aria-label=副本格式],.spreadsheet [contenteditable]')");
   await c.check(win,'no workbook write or paste bridge',
     "['markModified','confirmDiscard','saveExcelCopy','excelClipboard','excelRegionClipboard'].every(k=>!(k in window.localPreview))");
-  await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='100';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()");
+  await setZoom(c,win,100);
     await c.check(
     win,
     "Excel extra freeze controls removed; existing header toggles retained",

@@ -1,5 +1,6 @@
 import type { Suite } from "../../../../tests/context";
 import { checkContinuous } from "../../../../tests/continuous";
+import { selectFit as setPdfFit, setZoom, zoomValueExpr } from "../../../../tests/zoomHelper";
 import { longFixture } from "./longFixture";
 import {linkFixture} from './linkFixture';
 import {outlineFixture} from './outlineFixture';
@@ -30,25 +31,22 @@ const suite: Suite = async (c) => {
   win.setSize(1000, 700);
   await c.pause(250);
   await checkContinuous(c, win, ".pdf-scroll");
-  await c.evaluate(
-    win,
-    "(()=>{const z=document.querySelector('.zoom-control input');z.value='137';z.dispatchEvent(new Event('change',{bubbles:true}))})()",
-  );
+  await setZoom(c, win, 137);
   await c.check(
     win,
     "custom zoom remains available",
-    "document.querySelector('.zoom-control input').value==='137'",
+    `${zoomValueExpr()}==='137'`,
   );
   await c.snapshot(win, "pdf");
   c.close(win);
   const pan=await c.open('document.pdf');
   pan.unmaximize();pan.setSize(850,650);
-  await c.evaluate(pan,"(()=>{const z=document.querySelector('.zoom-control input');z.value='400';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
+  await setZoom(c, pan, 400);
   await c.check(pan,'zoomed PDF supports horizontal scrolling',"(()=>{const r=document.querySelector('.pdf-scroll');return r.scrollWidth>r.clientWidth+300})()");
   await c.evaluate(pan,"(()=>{const r=document.querySelector('.pdf-scroll');r.scrollLeft=160;r.scrollTop=160})()");
   await dragAt(pan,'.pdf-scroll','middle',-80,-55);
   await c.check(pan,'middle-button drag pans PDF',"(()=>{const r=document.querySelector('.pdf-scroll');return r.scrollLeft>205&&r.scrollTop>185})()");
-  const beforeSpace=await c.evaluate<number>(pan,"document.querySelector('.pdf-scroll').scrollLeft");
+  const beforeSpace=await c.evaluate<number>(pan,"(()=>{document.querySelector('.pdf-scroll').focus();return document.querySelector('.pdf-scroll').scrollLeft})()");
   await dragAt(pan,'.pdf-scroll','left',-70,0,true);
   await c.check(pan,'Space plus left drag pans PDF',`document.querySelector('.pdf-scroll').scrollLeft>${beforeSpace+35}`);
   c.close(pan);
@@ -73,11 +71,11 @@ const suite: Suite = async (c) => {
   await c.check(long,'last page repaints after returning',painted(79));
   await c.evaluate(long,"(()=>{const p=document.querySelector('.page-nav input');p.value='40';p.dispatchEvent(new Event('change',{bubbles:true}))})()");
   await c.check(long,'middle page repaints on second visit',painted(39));
-  await c.evaluate(long, "(()=>{const z=document.querySelector('.zoom-control input');for(const v of ['125','80','137']){z.value=v;z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));}})()");
+  for (const v of [125, 80, 137]) await setZoom(c, long, v);
   await c.check(long, "rapid zoom retains rendered page without errors",
-    "document.querySelector('.zoom-control input').value==='137' && [...document.querySelectorAll('canvas')].some(c=>c.width>0) && !document.querySelector('.error')");
-  await c.evaluate(long,"(()=>{const z=document.querySelector('.zoom-control input');z.value='400';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
-  await c.check(long,'400% bitmap remains bounded and visible',"(()=>{const canvases=[...document.querySelectorAll('.pdf-page canvas')].filter(c=>c.width>0);return document.querySelector('.zoom-control input').value==='400'&&canvases.length>0&&canvases.every(c=>c.width*c.height<=6000000)})()");
+    `${zoomValueExpr()}==='137' && [...document.querySelectorAll('canvas')].some(c=>c.width>0) && !document.querySelector('.error')`);
+  await setZoom(c, long, 400);
+  await c.check(long,'400% bitmap remains bounded and visible',`(()=>{const canvases=[...document.querySelectorAll('.pdf-page canvas')].filter(c=>c.width>0);return ${zoomValueExpr()}==='400'&&canvases.length>0&&canvases.every(c=>c.width*c.height<=6000000)})()`);
   await c.evaluate(long,"(()=>{const p=document.querySelector('.page-nav input');p.value='40';p.dispatchEvent(new Event('change',{bubbles:true}))})()");
   await c.check(long,'thumbnail test begins on page 40',"document.querySelector('.page-nav input').value==='40'");
   await c.click(long,'.pdf-nav-toggle');
@@ -388,8 +386,7 @@ const suite: Suite = async (c) => {
   await c.click(linked,'.pdf-rotate');
   await c.check(linked,'rotation rebuilds text and link positions',`(()=>{const page=document.querySelector('.pdf-page[data-page="0"]');const layer=page?.querySelector('.pdf-text-layer');const span=layer?.querySelector('span');const link=page?.querySelector('.pdf-annot-layer a');if(!span||!link||layer.dataset.built!=='1'||layer.dataset.geometry===${JSON.stringify(initial.geometry)})return false;const x=span.getBoundingClientRect().left-page.getBoundingClientRect().left;const lx=link.getBoundingClientRect().left-page.getBoundingClientRect().left;return Math.abs(x-${initial.x})>10&&Math.abs(lx-${initial.linkX})>10})()`);
   const rotatedGeometry=await c.evaluate<string>(linked,"document.querySelector('.pdf-text-layer').dataset.geometry");
-  await c.click(linked,'.fit-control-toggle');
-  await c.click(linked,'.fit-control-popover [data-fit="width"]');
+  await setPdfFit(c, linked, 'width');
   await c.check(linked,'fit mode rebuilds selectable text and link',`(()=>{const layer=document.querySelector('.pdf-page[data-page="0"] .pdf-text-layer');return layer?.dataset.built==='1'&&layer.dataset.geometry!==${JSON.stringify(rotatedGeometry)}&&!!document.querySelector('.pdf-page[data-page="0"] .pdf-annot-layer a')})()`);
   await c.snapshot(linked,'pdf-rotated-link');
   await c.click(linked,'.pdf-page[data-page="0"] .pdf-annot-layer a');

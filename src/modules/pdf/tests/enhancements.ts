@@ -17,14 +17,14 @@ const suite:Suite=async c=>{
   await c.evaluate(win,"window.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))");
   await key(win,'End');await c.check(win,'End locates last PDF page',"document.querySelector('.page-nav input').value==='2'");
   await key(win,'Home');await c.check(win,'Home locates first PDF page',"document.querySelector('.page-nav input').value==='1'");
-  await key(win,'=', 'ctrlKey:true');await c.check(win,'Ctrl plus updates preview zoom',"document.querySelector('.zoom-control input').value==='110'");
-  await key(win,'-', 'ctrlKey:true');await c.check(win,'Ctrl minus updates preview zoom',"document.querySelector('.zoom-control input').value==='100'");
+  await key(win,'=', 'ctrlKey:true');await c.check(win,'Ctrl plus updates preview zoom',"document.querySelector('.zoom-control')?.dataset.zoom==='110'");
+  await key(win,'-', 'ctrlKey:true');await c.check(win,'Ctrl minus updates preview zoom',"document.querySelector('.zoom-control')?.dataset.zoom==='100'");
   await c.evaluate(win,"document.querySelector('.pdf-scroll').dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:-100,bubbles:true,cancelable:true}))");
-  await c.check(win,'explicit Ctrl wheel zooms PDF',"document.querySelector('.zoom-control input').value==='110'");
+  await c.check(win,'explicit Ctrl wheel zooms PDF',"document.querySelector('.zoom-control')?.dataset.zoom==='110'");
   await key(win,'0','ctrlKey:true');await key(win,'r');
   await c.check(win,'R rotates PDF clockwise',"document.querySelector('.pdf-rotate').title.includes('90°')");
   await key(win,'R','shiftKey:true');await c.check(win,'Shift R rotates PDF counterclockwise',"document.querySelector('.pdf-rotate').title.includes('0°')");
-  await c.evaluate(win,"(()=>{const input=document.querySelector('.zoom-control input');input.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}))})()");
+  await c.evaluate(win,"(()=>{const input=document.querySelector('.page-nav input');input.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}))})()");
   await c.check(win,'editing inputs does not trigger PDF shortcuts',"document.querySelector('.page-nav input').value==='1'");
   c.close(win);
 

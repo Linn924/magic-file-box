@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import type { Suite } from "../../../../tests/context";
 import { checkContinuous } from "../../../../tests/continuous";
+import { setZoom } from "../../../../tests/zoomHelper";
 const suite: Suite = async (c) => {
   const markerName='audit-distinct-slides.pptx';
   if(!existsSync(c.fixture(markerName))){
@@ -14,7 +15,7 @@ const suite: Suite = async (c) => {
     writeFileSync(c.fixture(markerName),await zip.generateAsync({type:'nodebuffer'}));
   }
   const markers=await c.open(markerName);
-  await c.evaluate(markers,"(()=>{const z=document.querySelector('.zoom-control input');z.value='25';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
+  await setZoom(c,markers,25);
   await c.pause(600);
   const wrong=await c.evaluate(markers,"[...document.querySelector('.slide-host').shadowRoot.querySelectorAll('.slide-page')].filter(page=>page.firstElementChild&&page.textContent.includes('AUDIT-SLIDE-')&&!page.textContent.includes('AUDIT-SLIDE-'+(Number(page.dataset.page)+1))).map(page=>({page:page.dataset.page,text:page.textContent.slice(0,160)}))");
   assert.deepEqual(wrong,[],'concurrent lazy renders must not snapshot another slide');

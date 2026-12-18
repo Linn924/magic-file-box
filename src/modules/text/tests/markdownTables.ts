@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Suite } from '../../../../tests/context';
+import { setZoom } from '../../../../tests/zoomHelper';
 
 const source = [
   '# 项目进度',
@@ -92,15 +93,7 @@ const suite: Suite = async (c) => {
     })()`,
     );
     await c.click(win, '.search-close');
-    await c.evaluate(
-      win,
-      `(() => {
-      const input = document.querySelector('.zoom-control input');
-      input.value = '150';
-      input.dispatchEvent(new Event('input', {bubbles:true}));
-      input.dispatchEvent(new Event('change', {bubbles:true}));
-    })()`,
-    );
+    await setZoom(c, win, 150);
     await c.check(
       win,
       'enlarged Markdown retains readable columns',
@@ -108,7 +101,8 @@ const suite: Suite = async (c) => {
     );
     await c.click(win, '.md-outline-toggle');
     win.setSize(1200, 800);
-    await c.click(win, '.zoom-control .fit-button');
+    await c.click(win, '.zoom-trigger');
+    await c.click(win, '.zoom-popover [data-zoom-preset="100"]');
     await c.check(
       win,
       'wide window removes unnecessary table scrolling',

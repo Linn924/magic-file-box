@@ -43,4 +43,9 @@
 .toolbar-select-opt{width:100%;height:28px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:var(--text);font-size:12.5px;cursor:pointer;outline:none}
 .toolbar-select-opt:hover{background:var(--hover-bg)}
 .toolbar-select-opt.is-selected{background:var(--active-bg);color:var(--accent);font-weight:600}
-.fit-control-popover{width:136px}
+.zoom-trigger{width:64px;min-width:64px;justify-content:center;font-variant-numeric:tabular-nums}
+.zoom-popover{width:152px}
+.zoom-popover-custom{display:flex;align-items:center;gap:4px;padding:7px 8px;background:var(--well);border-bottom:1px solid var(--line)}
+.zoom-popover-input{flex:1;min-width:0;height:26px;padding:0 6px;border:1px solid var(--field-border);border-radius:4px;background-color:var(--field-bg);color:var(--field-text);font-size:12px;font-variant-numeric:tabular-nums;outline:none}
+.zoom-popover-custom span{font-size:12px;color:var(--muted)}
+.fit-control{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}

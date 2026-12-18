@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import type {Suite,TestContext} from '../../../../tests/context';
+import {setZoom as setPreviewZoom} from '../../../../tests/zoomHelper';
 function fixture(file:string){
   const content='0.8 0.1 0.1 rg 40 1490 180 20 re f 0.1 0.6 0.2 rg 40 890 180 20 re f 0.1 0.2 0.8 rg 40 290 180 20 re f';
   const objects=['<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /Names << /Dests << /Names [(low-section) [4 0 R /XYZ 40 300 null]] >> >> >>','<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',...Array.from({length:3},()=> '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 1800] /Resources << >> /Contents 6 0 R >>'),`<< /Length ${content.length} >>\nstream\n${content}\nendstream`,'<< /Type /Outlines /First 8 0 R /Last 10 0 R /Count 3 >>','<< /Title (Same page upper) /Parent 7 0 R /Next 9 0 R /Dest [4 0 R /XYZ 40 1500 null] >>','<< /Title (Same page middle) /Parent 7 0 R /Prev 8 0 R /Next 10 0 R /Dest [4 0 R /FitH 900] >>','<< /Title (Same page lower named) /Parent 7 0 R /Prev 9 0 R /Dest (low-section) >>'];
@@ -12,7 +13,7 @@ const suite:Suite=async c=>{
   try{
     win.unmaximize();win.setSize(1000,650);await c.click(win,'.pdf-nav-toggle');
     await c.check(win,'coordinate directory is loaded',"document.querySelectorAll('.outline-item').length===3");
-    const setZoom=async(value:number)=>{await c.evaluate(win,`(()=>{const e=document.querySelector('.zoom-control input');e.value='${value}';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));})()`);};
+    const setZoom=async(value:number)=>{await setPreviewZoom(c,win,value);};
     for(const zoom of [100,150,40]){
       await setZoom(zoom);
       for(const [index,y] of [1500,900,300].entries()){
@@ -56,14 +57,14 @@ async function impreciseBookmarks(c:TestContext){
     win.unmaximize();win.setSize(1000,650);await c.click(win,'.pdf-nav-toggle');
     await c.check(win,'imprecise parent and child bookmarks are loaded',"document.querySelectorAll('.outline-item').length===3");
     for(const zoom of [100,150,40]){
-      await c.evaluate(win,`(()=>{const input=document.querySelector('.zoom-control input');input.value='${zoom}';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await setPreviewZoom(c,win,zoom);
       for(const [index,heading,page] of [[1,'4.1.1',2],[0,'4.1',2],[2,'4.1.2',3]] as const){
         await c.evaluate(win,`document.querySelectorAll('.outline-item')[${index}].click()`);
         await c.check(win,`full heading ${heading} reaches the viewport top at ${zoom}% despite an imprecise bookmark`,aligned(heading,page,index));
       }
     }
     const shrunkHeight=await c.evaluate<number>(win,"parseFloat(document.querySelector('.pdf-page').style.height)");
-    await c.evaluate(win,"(()=>{const input=document.querySelector('.zoom-control input');input.value='100';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await setPreviewZoom(c,win,100);
     await c.check(win,'normal page geometry is committed before consecutive directory clicks',`document.querySelector('.pdf-scroll').dataset.layout==='single'&&Math.abs(parseFloat(document.querySelector('.pdf-page').style.height)-${shrunkHeight}*2.5)<.1`);
     await c.evaluate(win,"document.querySelectorAll('.outline-item')[0].click();document.querySelectorAll('.outline-item')[1].click();");
     await c.check(win,'latest child selection wins over the preceding parent navigation',aligned('4.1.1',2,1));

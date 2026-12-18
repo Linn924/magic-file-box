@@ -1,4 +1,5 @@
 import type {Suite} from '../../../../tests/context';
+import {setZoom} from '../../../../tests/zoomHelper';
 import {performanceFixture} from './performanceFixture';
 import {encryptedFixture} from './encryptedFixture';
 import {writeFileSync} from 'node:fs';
@@ -31,7 +32,7 @@ const suite:Suite=async c=>{
   const batch=await c.program.openPaths(Array(50).fill(c.fixture('chain-invoice.pdf')),'tabs');
   const win=batch[0];
   await c.check(win,'50 selected invoices only load active module',"document.querySelectorAll('.tab').length===50 && document.querySelectorAll('.pdf-pane').length===1 && [...document.querySelectorAll('.preview-tab')].filter(t=>getComputedStyle(t).display!=='none').every(t=>!t.querySelector('.loading')&&t.querySelector('canvas')?.width>0)");
-  await c.evaluate(win,"(()=>{const z=document.querySelector('.zoom-control input');z.value='400';z.dispatchEvent(new Event('input',{bubbles:true}));z.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()");
+  await setZoom(c,win,400);
   await c.pause(300);
   await c.check(win,'visible and temporary canvas pixels obey total window budget',"(()=>{const d=document.documentElement.dataset;return Number(d.pdfCanvasPixels)>0 && Number(d.pdfCanvasPixels)<=Number(d.pdfCanvasBudget)})()");
   const extra=await c.program.openPaths(Array(5).fill(c.fixture('chain-invoice.pdf')),'windows');

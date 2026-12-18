@@ -28,7 +28,7 @@ export async function checkContinuous(
   await c.check(
     win,
     "native wheel scrolls content without zoom",
-    `document.querySelector('${selector}').scrollTop>30&&document.querySelector('.zoom-control input').value==='100'`,
+    `document.querySelector('${selector}').scrollTop>30&&document.querySelector('.zoom-control')?.dataset.zoom==='100'`,
   );
   await c.evaluate(
     win,
