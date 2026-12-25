@@ -20,6 +20,13 @@ if ((await readdir(resolve(root, 'win-unpacked/resources'))).includes('native-lo
   throw Error('安装包仍含旧加载辅助程序。');
 if(listPackage(archive,{isPack:false}).some(name=>name.replaceAll('\\','/').includes('/dist/native-loading/')))
   throw Error('安装包仍含旧加载图片帧。');
+for (const nativeFile of ['win-vector-print.exe', 'pdfium.dll']) {
+  const bytes = await readFile(resolve(root, 'win-unpacked/resources/print-native', nativeFile));
+  if (bytes.toString('ascii', 0, 2) !== 'MZ') {
+    throw Error(`原生矢量打印组件损坏或缺失：${nativeFile}`);
+  }
+}
+await stat(resolve(root, 'win-unpacked/resources/print-native/PDFIUM-LICENSE.txt'));
 if (setup.toString('ascii', 0, 2) !== 'MZ' || setup.length <= asar.length)
   throw Error('安装包缺失应用载荷或不是 Windows EXE，禁止交付。');
 // A final NSIS installer contains its NSIS archive header; a PE stub does not suffice.
@@ -31,7 +38,13 @@ const lines = [`${hash(setup)}  ${setupName}`];
 if (wantZip) {
   const zipBytes = await readFile(resolve(root, zipName));
   const zip = await JSZip.loadAsync(zipBytes, { checkCRC32: true });
-  for (const relative of ['magic file box.exe', 'resources/app.asar']) {
+  for (const relative of [
+    'magic file box.exe',
+    'resources/app.asar',
+    'resources/print-native/win-vector-print.exe',
+    'resources/print-native/pdfium.dll',
+    'resources/print-native/PDFIUM-LICENSE.txt',
+  ]) {
     const entry = zip.file(relative);
     if (!entry) throw Error(`ZIP 缺少 ${relative}`);
     const packaged = await entry.async('uint8array');

@@ -3,8 +3,32 @@ import type { PreviewFile } from "@shared/contracts";
 import {
   printDefaults,
   type PdfPrintOptions,
+  type PrintPaperSize,
 } from "@shared/printing";
 import { printError } from "./errorMessage";
+
+const autoA5Landscape = new WeakSet<PdfPrintOptions>();
+
+export function selectPrintPaper(options: PdfPrintOptions, paper: PrintPaperSize) {
+  if (options.paper === paper) return;
+  const raw = toRaw(options);
+  options.paper = paper;
+  if (paper === "A5") {
+    if (!options.landscape) {
+      options.landscape = true;
+      autoA5Landscape.add(raw);
+    }
+  } else if (autoA5Landscape.has(raw)) {
+    options.landscape = false;
+    autoA5Landscape.delete(raw);
+  }
+}
+
+export function selectPrintLandscape(options: PdfPrintOptions, landscape: boolean) {
+  options.landscape = landscape;
+  autoA5Landscape.delete(toRaw(options));
+}
+
 export interface PrintRow {
   file: PreviewFile;
   options: PdfPrintOptions;
@@ -36,7 +60,11 @@ export function usePrintQueue(initial?: PreviewFile) {
         files.value.push(row(file));
   }
   function applyAll(source: PrintRow) {
-    for (const target of files.value) target.options = { ...source.options };
+    const inheritAutoA5 = autoA5Landscape.has(toRaw(source.options));
+    for (const target of files.value) {
+      target.options = { ...source.options };
+      if (inheritAutoA5) autoA5Landscape.add(toRaw(target.options));
+    }
   }
   function move(index: number, offset: number) {
     const next = index + offset;

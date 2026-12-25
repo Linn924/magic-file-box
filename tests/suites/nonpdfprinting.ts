@@ -33,16 +33,20 @@ const suite:Suite=async c=>{
       const before=printTestDriver.nativePrints.length;await c.click(panel,'.print-go');await c.check(panel,name+' submits through intercepted native print exit',"document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')");
       assert.equal(printTestDriver.nativePrints.length,before+1);
       const rec=printTestDriver.nativePrints.at(-1)!;
-      submissions.push({paper:rec.payload.paper,paperKind:rec.payload.paperKind,pages:rec.pageCount,width:rec.pages[0]!.width,height:rec.pages[0]!.height,jobDir:rec.jobDir});
+      const page0=rec.pdfPages[0]!;
+      submissions.push({paper:rec.payload.paper,paperKind:rec.payload.paperKind,pages:rec.pdfPageCount,width:page0.widthPt,height:page0.heightPt,jobDir:rec.jobDir});
       const result=submissions.at(-1)!;
+      assert.equal(rec.layoutMode,'prebuilt');
       assert.ok(result.pages>=1);
       assert.equal(result.paper,paper);
+      assert.equal(rec.payload.landscape,paper==='A5');
       assert.equal(result.paperKind,paper==='A5'?11:9);
       assert.equal(rec.payload.trayId,paper==='A5'?258:259);
-      const ratio=paper==='A5'?148/210:210/297;
-      assert.ok(Math.abs(result.width/result.height-ratio)<0.03,`unexpected ${paper} raster ratio ${result.width}x${result.height}`);
+      if(name==='document.docx')assert.equal(rec.hasVectorFont,true,'DOCX print PDF must preserve vector fonts');
+      const ratio=paper==='A5'?210/148:210/297;
+      assert.ok(Math.abs(result.width/result.height-ratio)<0.03,`unexpected ${paper} vector PDF ratio ${result.width}x${result.height}`);
       if(result.jobDir)assert.equal(existsSync(result.jobDir),false,'native print temp folder must be deleted');
-      c.pass(name+' real print layout has correct '+paper+' dimensions & DEVMODE paperKind without a printer');c.close(panel);c.close(preview);
+      c.pass(name+' real vector PDF layout has correct '+paper+' dimensions & DEVMODE paperKind without a printer');c.close(panel);c.close(preview);
     }
     const [mixed] = await c.program.openPaths(['image.png','document.docx','document.pdf','text.txt','legacy.doc'].map(name => c.fixture(name)), 'tabs');
     await c.check(mixed,'mixed tabs have a printable image', "!!document.querySelector('.file-print-button') && document.querySelectorAll('.tab').length===5");
@@ -54,6 +58,10 @@ const suite:Suite=async c=>{
       await c.check(mixed,'closed PDF leaves the preview', "document.querySelectorAll('.tab').length===4");
       await c.click(panel,'.add-window-files');
       await c.check(panel,'only open printable image and DOCX reach the mixed queue', "(()=>{const list=document.querySelector('.print-files');return list?.querySelectorAll('li').length===2&&list.textContent.includes('image.png')&&list.textContent.includes('document.docx')&&!document.querySelector('.add-window-files')})()");
+      await c.click(panel, '.print-files li:first-child [aria-label=移除]');
+      await c.check(panel, 'removing original file down to one restores add-window-files button', "!document.querySelector('.print-batch-sidebar')&&document.querySelector('.preview-file-name')?.textContent.includes('document.docx')&&!!document.querySelector('.add-window-files')");
+      await c.click(panel, '.add-window-files');
+      await c.check(panel, 'clicking restored add-window-files re-adds missing printable tab', "(()=>{const list=document.querySelector('.print-files');return list?.querySelectorAll('li').length===2&&list.textContent.includes('image.png')&&list.textContent.includes('document.docx')&&!document.querySelector('.add-window-files')})()");
     } finally {
       c.close(panel);c.close(mixed);
     }

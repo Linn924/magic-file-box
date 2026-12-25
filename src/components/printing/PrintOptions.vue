@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { PdfPrintOptions, PrinterTray } from "@shared/printing";
+import type { PdfPrintOptions, PrinterTray, PrintPaperSize } from "@shared/printing";
 import { DEFAULT_AUTO_TRAY } from "@shared/printing";
+import { selectPrintLandscape, selectPrintPaper } from "./usePrintQueue";
 
 const props = defineProps<{
   modelValue: PdfPrintOptions;
@@ -84,6 +85,11 @@ function selectCustomPages() {
   customRange.value = true;
 }
 
+function onPaperChange(event: Event) {
+  const next = (event.target as HTMLSelectElement).value as PrintPaperSize;
+  selectPrintPaper(props.modelValue, next);
+}
+
 function trayOptionLabel(tray: PrinterTray) {
   if (tray.isAuto) {
     return props.autoMatchedTrayName
@@ -101,13 +107,15 @@ function trayOptionLabel(tray: PrinterTray) {
       <label class="print-field">
         <span class="print-field-label">纸张</span>
         <select
-          v-model="modelValue.paper"
+          :value="modelValue.paper"
           aria-label="打印纸张"
           :disabled="busy"
+          @change="onPaperChange"
         >
           <option
             v-for="size in ['A3', 'A4', 'A5', 'A6', 'Letter', 'Legal']"
             :key="size"
+            :value="size"
           >
             {{ size }}
           </option>
@@ -174,7 +182,7 @@ function trayOptionLabel(tray: PrinterTray) {
             :class="{ active: !modelValue.landscape }"
             :aria-pressed="!modelValue.landscape"
             :disabled="busy"
-            @click="modelValue.landscape = false"
+            @click="selectPrintLandscape(modelValue, false)"
           >
             纵向
           </button>
@@ -183,7 +191,7 @@ function trayOptionLabel(tray: PrinterTray) {
             :class="{ active: modelValue.landscape }"
             :aria-pressed="modelValue.landscape"
             :disabled="busy"
-            @click="modelValue.landscape = true"
+            @click="selectPrintLandscape(modelValue, true)"
           >
             横向
           </button>

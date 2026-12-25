@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { buildPrintNative } from "./build-print-native";
 await build({
   tsconfig: 'tsconfig.electron.json',
   entryPoints: {
@@ -17,3 +18,4 @@ await build({
   external: ["electron", "electron-updater", "builder-util-runtime", "./sourceProviders.cjs", "./winSpooler.cjs"],
   outExtension: { ".js": ".cjs" },
 });
+await buildPrintNative();

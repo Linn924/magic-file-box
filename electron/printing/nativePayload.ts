@@ -5,12 +5,19 @@ import {
   type PdfPrintOptions,
   type PrinterCapabilities,
 } from "@shared/printing";
-import type { NativeWinPrintPayload } from "./winSpooler";
+import type { NativePrintLayoutMode, NativeWinPrintPayload } from "./winSpooler";
+
+export interface NativeWinPrintInput {
+  pdfFile: string;
+  layoutMode: NativePrintLayoutMode;
+  pages: number[];
+  marginMm?: number;
+}
 
 export function buildNativeWinPrintPayload(
   options: PdfPrintOptions,
   documentName: string,
-  pageFiles: string[],
+  input: NativeWinPrintInput,
   capabilities?: PrinterCapabilities,
 ): NativeWinPrintPayload {
   const portraitMm = paperSize({ ...options, landscape: false });
@@ -41,6 +48,11 @@ export function buildNativeWinPrintPayload(
   return {
     deviceName: options.deviceName,
     documentName: safeName,
+    pdfFile: input.pdfFile,
+    layoutMode: input.layoutMode,
+    scale: options.scale ?? "fit",
+    marginMm: input.marginMm ?? (input.layoutMode === "source" ? 10 : 0),
+    pages: [...input.pages],
     paper: options.paper,
     paperKind: STANDARD_PAPER_DMPAPER[options.paper],
     widthHundredthsInch,
@@ -52,6 +64,5 @@ export function buildNativeWinPrintPayload(
     tray: trayKey,
     trayId,
     trayName,
-    pageFiles,
   };
 }

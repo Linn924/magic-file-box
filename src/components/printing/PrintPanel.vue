@@ -24,7 +24,7 @@ import {
 } from "@shared/printing";
 import PaperPreview from "./PaperPreview.vue";
 import PrintOptions from "./PrintOptions.vue";
-import { usePrintQueue, type PrintRow } from "./usePrintQueue";
+import { selectPrintPaper, usePrintQueue, type PrintRow } from "./usePrintQueue";
 import { printError } from "./errorMessage";
 
 const STANDARD_PAPERS = new Set<PrintPaperSize>([
@@ -92,6 +92,7 @@ function removeFile(index: number) {
   if (removingActive && files.value.length) {
     activeFileId.value = files.value[Math.min(index, files.value.length - 1)]!.file.id;
   }
+  void receive(false).catch(() => {});
 }
 
 function toggleSelectAll() {
@@ -117,6 +118,10 @@ async function scrollQueueToBottom() {
 }
 
 const availableTabs = ref(0);
+let tabsSyncSeq = 0;
+function currentQueueIds() {
+  return [...files.value.map((r) => r.file.id), ...pending.map((f) => f.id)];
+}
 async function addWindowFiles() {
   try {
     await receive(true);
@@ -126,11 +131,16 @@ async function addWindowFiles() {
   }
 }
 async function receive(includeTabs = false) {
-  const { files: incoming, available } = await window.localPreview.printPanelFiles(includeTabs);
+  const seq = ++tabsSyncSeq;
+  const { files: incoming, available } = await window.localPreview.printPanelFiles(
+    includeTabs,
+    currentQueueIds(),
+  );
   if (unmounted) return;
-  availableTabs.value = available;
-  if (includeTabs && !incoming.length) {
-    queueNote.value = '原预览窗口中的文件已关闭或移走。';
+  if (seq === tabsSyncSeq) availableTabs.value = available;
+  if (includeTabs) {
+    if (incoming.length) queueNote.value = '';
+    else queueNote.value = '原预览窗口中的文件已关闭或移走。';
   }
   if (busy.value) pending.push(...incoming);
   else add(incoming);
@@ -349,7 +359,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
       actions.push({
         label: `改用 ${supported}`,
         run: () => {
-          row.options.paper = supported;
+          selectPrintPaper(row.options, supported);
         },
       });
     }
@@ -396,7 +406,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
       actions.push({
         label: `切回 ${targetPaper}`,
         run: () => {
-          row.options.paper = targetPaper;
+          selectPrintPaper(row.options, targetPaper);
         },
       });
     }
@@ -423,7 +433,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
       actions.push({
         label: `切回 ${fallbackPaper}`,
         run: () => {
-          row.options.paper = fallbackPaper;
+          selectPrintPaper(row.options, fallbackPaper);
         },
       });
     }
@@ -532,8 +542,26 @@ function handleApplyAll() {
       <header class="print-top">
         <h2>打印设置</h2>
         <div class="print-top-actions">
-          <button v-if="availableTabs" type="button" class="add-window-files icon-text-btn" :disabled="busy"
-            title="添加打开打印设置时同一窗口中的其他可打印文件" @click="addWindowFiles">添加其他标签</button>
+          <button
+            v-if="availableTabs"
+            type="button"
+            class="add-window-files icon-text-btn"
+            :disabled="busy"
+            title="添加打开打印设置时同一窗口中的其他可打印文件"
+            @click="addWindowFiles"
+          >
+            <svg
+              class="btn-icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M8 3.5v9M3.5 8h9" stroke-linecap="round" />
+            </svg>
+            <span>添加其他标签</span>
+          </button>
           <button
             type="button"
             class="icon-text-btn"

@@ -39,9 +39,9 @@ export function createPdfPrintRenderer(context: PrintRenderContext): PrintRender
       if (context.isDisposed()) return;
       const page = await pdf.getPage(index);
       const original = page.getViewport({ scale: 1 });
-      const raster=pdfRasterPlan(original,paper,job.options.scale||'fit',150);
+      const raster=pdfRasterPlan(original,paper,job.options.scale||'fit',300);
       pixels += raster.width*raster.height;
-      if (pixels > 60000000)
+      if (pixels > 150000000)
         throw Error("本次打印页数较多，请填写页码范围分批打印。");
       plans.push({ index, raster });
     }

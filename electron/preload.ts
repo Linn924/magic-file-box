@@ -54,7 +54,7 @@ const bridge: DesktopBridge = {
   setPdfPassword:(id,password)=>ipcRenderer.invoke('pdf:password',id,password),
   openExternal: (url: string) => ipcRenderer.invoke('external:open',url),
   openPrintPanel: (files,otherTabs) => ipcRenderer.invoke("print:open-panel", files,otherTabs),
-  printPanelFiles: includeTabs => ipcRenderer.invoke("print:panel-files",includeTabs),
+  printPanelFiles: (includeTabs, existingIds) => ipcRenderer.invoke("print:panel-files", includeTabs, existingIds),
   onPrintIncoming: (handler) => {
     ipcRenderer.on("print:incoming", handler);
     return () => ipcRenderer.removeListener("print:incoming", handler);
@@ -77,16 +77,6 @@ const bridge: DesktopBridge = {
     ),
   printers: () => ipcRenderer.invoke("print:printers"),
   printerCapabilities: (deviceName, refresh) => ipcRenderer.invoke("print:capabilities", deviceName, refresh === true),
-  onPrintRasterize: (handler) => {
-    const listener = (
-      _e: Electron.IpcRendererEvent,
-      req: { token: string; pdfBytes: Uint8Array; dpi: number },
-    ) => handler(req);
-    ipcRenderer.on("print:rasterize", listener);
-    return () => ipcRenderer.removeListener("print:rasterize", listener);
-  },
-  printRasterPage: (token, pageIndex, pngBytes) => ipcRenderer.invoke("print:raster-page", token, pageIndex, pngBytes),
-  printRasterDone: (token, pageCount, error) => ipcRenderer.invoke("print:raster-done", token, pageCount, error),
   openPrintQueue: () => ipcRenderer.invoke("print:open-queue"),
   selectPrintPdfs: () => ipcRenderer.invoke("print:select"),
   printPdf: (job) => ipcRenderer.invoke("print:submit", job),

@@ -2,15 +2,22 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { RawWindowsPrinterCapabilities } from "../electron/printing/parseCapabilities";
 import type {
+  NativePrintLayoutMode,
   NativeWinPrintOutcome,
   NativeWinPrintPayload,
+  PdfInspectPageSize,
+  PdfInspectResult,
+  VectorPrintSelfTestResult,
 } from "../electron/printing/winSpooler";
 
 export interface RecordedNativePrint {
   payload: NativeWinPrintPayload;
   jobDir: string;
-  pageCount: number;
-  pages: Array<{ width: number; height: number; byteLength: number }>;
+  layoutMode: NativePrintLayoutMode;
+  pdfByteLength: number;
+  pdfPageCount: number;
+  pdfPages: PdfInspectPageSize[];
+  hasVectorFont: boolean;
   tempDirCleaned: boolean;
 }
 
@@ -52,15 +59,14 @@ const defaultCapabilities: RawWindowsPrinterCapabilities = {
 </psf:PrintCapabilities>`,
 };
 
-function readPngSize(filePath: string): { width: number; height: number; byteLength: number } {
+function readPdfArtifact(filePath: string): { byteLength: number; hasVectorFont: boolean } {
   const buf = readFileSync(filePath);
-  if (buf.length < 24 || buf[0] !== 137 || buf[1] !== 80 || buf[2] !== 78 || buf[3] !== 71) {
-    throw Error(`Invalid PNG generated for native print: ${filePath}`);
+  if (buf.length < 8 || buf.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    throw Error(`Invalid PDF generated for native print: ${filePath}`);
   }
   return {
-    width: buf.readUInt32BE(16),
-    height: buf.readUInt32BE(20),
     byteLength: buf.length,
+    hasVectorFont: buf.includes(Buffer.from("/Font")),
   };
 }
 
@@ -94,9 +100,20 @@ export function installPrintTestDriver() {
   const mod = require("../electron-dist/winSpooler.cjs") as {
     winSpooler: {
       queryWindowsPrinterRaw: (deviceName: string) => Promise<RawWindowsPrinterCapabilities>;
-      executeWindowsPrintJob: (payload: NativeWinPrintPayload, signal?: AbortSignal) => Promise<NativeWinPrintOutcome>;
+      inspectPdfDocument: (
+        pdfFile: string,
+        password?: string,
+        signal?: AbortSignal,
+      ) => Promise<PdfInspectResult>;
+      executeWindowsPrintJob: (
+        payload: NativeWinPrintPayload,
+        signal?: AbortSignal,
+        secrets?: { password?: string },
+      ) => Promise<NativeWinPrintOutcome>;
+      runVectorPrintSelfTest: (signal?: AbortSignal) => Promise<VectorPrintSelfTestResult>;
     };
   };
+  const realInspect = mod.winSpooler.inspectPdfDocument;
   mod.winSpooler.queryWindowsPrinterRaw = async (deviceName: string) => {
     printTestDriver.capabilityQueries.push(deviceName);
     await printTestDriver.queryGate;
@@ -105,22 +122,36 @@ export function installPrintTestDriver() {
   mod.winSpooler.executeWindowsPrintJob = async (
     payload: NativeWinPrintPayload,
     signal?: AbortSignal,
+    secrets?: { password?: string },
   ) => {
     if (printTestDriver.hold) {
       await new Promise<void>((resolve) => {
-        printTestDriver.release = resolve;
+        printTestDriver.release = () => {
+          printTestDriver.release = undefined;
+          resolve();
+        };
       });
     }
     if (signal?.aborted) {
       return { ok: false, cancelled: true, error: "cancelled" };
     }
-    const pages = payload.pageFiles.map(readPngSize);
-    const jobDir = payload.pageFiles[0] ? path.dirname(payload.pageFiles[0]) : "";
+    const artifact = readPdfArtifact(payload.pdfFile);
+    const inspected = await realInspect(payload.pdfFile, secrets?.password, signal);
+    if (signal?.aborted) {
+      return { ok: false, cancelled: true, error: "cancelled" };
+    }
+    if (!inspected.ok || !inspected.pageCount) {
+      throw Error(inspected.error || `PDFium failed to inspect native job PDF: ${payload.pdfFile}`);
+    }
+    const jobDir = payload.pdfFile ? path.dirname(payload.pdfFile) : "";
     const record: RecordedNativePrint = {
-      payload: { ...payload, pageFiles: [...payload.pageFiles] },
+      payload: { ...payload, pages: [...payload.pages] },
       jobDir,
-      pageCount: pages.length,
-      pages,
+      layoutMode: payload.layoutMode,
+      pdfByteLength: artifact.byteLength,
+      pdfPageCount: inspected.pageCount,
+      pdfPages: inspected.pages ?? [],
+      hasVectorFont: artifact.hasVectorFont,
       tempDirCleaned: false,
     };
     printTestDriver.nativePrints.push(record);
@@ -139,6 +170,7 @@ export function installPrintTestDriver() {
     }
     return {
       ok: true,
+      pageCount: payload.pages.length,
       resolvedPaper: payload.paper,
       resolvedPaperKind: payload.paperKind,
       resolvedTray: payload.trayName || payload.tray,

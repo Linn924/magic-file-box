@@ -43,18 +43,38 @@
 }
 
 .print-top-actions .icon-text-btn {
-  background: transparent;
-  border-color: transparent;
-  color: var(--muted);
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
   height: 28px;
-  padding: 0 8px;
+  padding: 0 10px;
+  gap: 5px;
   font-size: 12px;
+  font-weight: 500;
 }
 
 .print-top-actions .icon-text-btn:hover:not(:disabled) {
   background: var(--hover-bg);
-  border-color: transparent;
+  border-color: var(--hover-border);
   color: var(--text);
+}
+
+.print-top-actions .icon-text-btn:active:not(:disabled) {
+  background: var(--active-bg);
+  border-color: var(--active-border);
+}
+
+.print-top-actions .add-window-files {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  color: var(--accent);
+}
+
+.print-top-actions .add-window-files:hover:not(:disabled) {
+  background: var(--active-bg);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* 2. 极简打印机栏 */

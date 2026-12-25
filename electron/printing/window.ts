@@ -23,11 +23,11 @@ export function setupPrintWindow(
   }
   const incoming: PreviewFile[] = [];
   const printable = new Set(['pdf','png','jpg','jpeg','webp','gif','bmp','svg','docx']);
-  let otherTabs: PreviewFile[] = [];
+  let windowTabs: PreviewFile[] = [];
   let tabOwner: number | undefined;
   function availableFiles() {
     const owner = tabOwner;
-    return owner === undefined ? [] : otherTabs.filter(file => ownsPreparedFile(owner, file.id));
+    return owner === undefined ? [] : windowTabs.filter(file => ownsPreparedFile(owner, file.id));
   }
   let busy = false;
   ipcMain.handle("print:open-panel", async (event, files: PreviewFile[], tabs: PreviewFile[] = []) => {
@@ -36,9 +36,16 @@ export function setupPrintWindow(
     const eligible = (file: PreviewFile) => file?.id && printable.has(file.ext) && !file.source &&
       !file.error && file.view?.pdfPrintAllowed !== false && ownsPreparedFile(event.sender.id, file.id);
     const list = Array.isArray(files) ? files.filter(eligible) : [];
-    tabOwner = event.sender.id;
-    otherTabs = Array.isArray(tabs) ? tabs.filter(eligible).map(({id,name,size,ext}) =>
+    const extra = Array.isArray(tabs) ? tabs.filter(eligible).map(({id,name,size,ext}) =>
       ({id,name,size,ext,bytes:new Uint8Array(),error:''})) : [];
+    const seen = new Set<string>();
+    tabOwner = event.sender.id;
+    windowTabs = [];
+    for (const file of [...list, ...extra]) {
+      if (seen.has(file.id)) continue;
+      seen.add(file.id);
+      windowTabs.push({id:file.id,name:file.name,size:file.size,ext:file.ext,bytes:new Uint8Array(),error:''});
+    }
     incoming.push(...list);
     if (!panel || panel.isDestroyed()) {
       busy = false;
@@ -82,7 +89,7 @@ export function setupPrintWindow(
         releasePreparedOwner(panelId);
         panel = undefined;
         incoming.length = 0;
-        otherTabs = [];
+        windowTabs = [];
         tabOwner = undefined;
         busy = false;
       });
@@ -101,17 +108,26 @@ export function setupPrintWindow(
       panel.focus();
     }
   });
-  ipcMain.handle("print:panel-files", (event, includeTabs = false) => {
+  ipcMain.handle("print:panel-files", (event, includeTabs = false, existingIds?: unknown) => {
     trusted(event);
     if (event.sender.id !== panel?.webContents.id)
       throw Error("无效打印窗口。");
-    const available = availableFiles();
+    const existing = new Set<string>(
+      Array.isArray(existingIds)
+        ? existingIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+        : [],
+    );
+    const liveTabs = availableFiles();
+    const hasMultiplePrintable = liveTabs.length > 1;
     if (includeTabs === true) {
-      retainPreparedFiles(event.sender.id, available);
-      otherTabs = [];
-      return { files: available, available: 0 };
+      const toAdd = hasMultiplePrintable ? liveTabs.filter((file) => !existing.has(file.id)) : [];
+      retainPreparedFiles(event.sender.id, toAdd);
+      return { files: toAdd, available: 0 };
     }
-    return { files: incoming.splice(0), available: available.length };
+    const delivered = incoming.splice(0);
+    for (const file of delivered) existing.add(file.id);
+    const missing = hasMultiplePrintable ? liveTabs.filter((file) => !existing.has(file.id)) : [];
+    return { files: delivered, available: missing.length };
   });
   ipcMain.on("print:panel-busy", (event, value: boolean) => {
     if (event.sender.id === panel?.webContents.id) busy = value === true;

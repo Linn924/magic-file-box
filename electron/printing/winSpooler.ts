@@ -1,11 +1,20 @@
 import { spawn } from "node:child_process";
-import { writeJobMetadata } from "./printTemp";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import type { PrintScale } from "@shared/printing";
+import { writeJobMetadata } from "./printTemp";
 import type { RawWindowsPrinterCapabilities } from "./parseCapabilities";
+
+export type NativePrintLayoutMode = "source" | "prebuilt";
 
 export interface NativeWinPrintPayload {
   deviceName: string;
   documentName: string;
+  pdfFile: string;
+  layoutMode: NativePrintLayoutMode;
+  scale: PrintScale;
+  marginMm: number;
+  pages: number[];
   paper: "A4" | "A3" | "A5" | "A6" | "Letter" | "Legal";
   paperKind: number;
   widthHundredthsInch: number;
@@ -17,17 +26,39 @@ export interface NativeWinPrintPayload {
   tray: string;
   trayId?: number;
   trayName?: string;
-  pageFiles: string[];
 }
 
 export interface NativeWinPrintOutcome {
   ok: boolean;
   cancelled?: boolean;
   error?: string;
+  pageCount?: number;
   resolvedPaper?: string;
   resolvedPaperKind?: number;
   resolvedTray?: string;
   resolvedTrayKind?: number;
+}
+
+export interface PdfInspectPageSize {
+  widthPt: number;
+  heightPt: number;
+}
+
+export interface PdfInspectResult {
+  ok: boolean;
+  pageCount?: number;
+  printAllowed?: boolean;
+  pages?: PdfInspectPageSize[];
+  error?: string;
+}
+
+export interface VectorPrintSelfTestResult {
+  ok: boolean;
+  emfMode?: boolean;
+  prebuiltW?: number;
+  prebuiltH?: number;
+  actualH?: number;
+  error?: string;
 }
 
 const JSON_MARKER = "---MFB-JSON-START---";
@@ -99,137 +130,6 @@ $out = @{
 }
 Write-Output '${JSON_MARKER}'
 Write-Output ($out | ConvertTo-Json -Depth 5 -Compress)
-`;
-
-export const NATIVE_PRINT_PS = `
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$ErrorActionPreference = 'Stop'
-$jobPath = $env:MFB_PRINT_JOB_PATH
-if ([string]::IsNullOrWhiteSpace($jobPath) -or -not (Test-Path -LiteralPath $jobPath)) {
-  throw 'Missing print job payload file'
-}
-$job = Get-Content -LiteralPath $jobPath -Raw -Encoding UTF8 | ConvertFrom-Json
-Add-Type -AssemblyName System.Drawing
-$doc = New-Object System.Drawing.Printing.PrintDocument
-try {
-  $doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController
-  $doc.OriginAtMargins = $false
-  $doc.DocumentName = [string]$job.documentName
-  $doc.PrinterSettings.PrinterName = [string]$job.deviceName
-  if (-not $doc.PrinterSettings.IsValid) {
-    throw "Printer is not valid or unavailable: $($job.deviceName)"
-  }
-  $selectedPaper = $null
-  foreach ($sz in $doc.PrinterSettings.PaperSizes) {
-    if ($job.paperKind -gt 0 -and [int]$sz.RawKind -eq [int]$job.paperKind) {
-      $selectedPaper = $sz
-      break
-    }
-  }
-  if ($null -eq $selectedPaper) {
-    $targetName = ([string]$job.paper).Trim().ToLowerInvariant()
-    foreach ($sz in $doc.PrinterSettings.PaperSizes) {
-      $candidate = ([string]$sz.PaperName).Trim().ToLowerInvariant()
-      if ($candidate -eq $targetName -or $candidate -match ('\\b' + [regex]::Escape($targetName) + '\\b')) {
-        $selectedPaper = $sz
-        break
-      }
-    }
-  }
-  if ($null -eq $selectedPaper -and $job.widthHundredthsInch -gt 0 -and $job.heightHundredthsInch -gt 0) {
-    foreach ($sz in $doc.PrinterSettings.PaperSizes) {
-      $sw = [math]::Min([int]$sz.Width, [int]$sz.Height)
-      $sh = [math]::Max([int]$sz.Width, [int]$sz.Height)
-      if ([math]::Abs($sw - [int]$job.widthHundredthsInch) -le 15 -and [math]::Abs($sh - [int]$job.heightHundredthsInch) -le 15) {
-        $selectedPaper = $sz
-        break
-      }
-    }
-  }
-  if ($null -eq $selectedPaper) {
-    $selectedPaper = New-Object System.Drawing.Printing.PaperSize([string]$job.paper, [int]$job.widthHundredthsInch, [int]$job.heightHundredthsInch)
-  }
-  $selectedSource = $null
-  if ([string]$job.tray -ne 'auto') {
-    foreach ($src in $doc.PrinterSettings.PaperSources) {
-      if ($null -ne $job.trayId -and [int]$job.trayId -gt 0 -and [int]$src.RawKind -eq [int]$job.trayId) {
-        $selectedSource = $src
-        break
-      }
-    }
-    if ($null -eq $job.trayId -and -not [string]::IsNullOrWhiteSpace([string]$job.trayName)) {
-      $wantTray = ([string]$job.trayName).Trim().ToLowerInvariant()
-      foreach ($src in $doc.PrinterSettings.PaperSources) {
-        if (([string]$src.SourceName).Trim().ToLowerInvariant() -eq $wantTray) {
-          if ($null -ne $selectedSource) { throw 'Ambiguous paper source. Refresh printer settings.' }
-          $selectedSource = $src
-        }
-      }
-    }
-  }
-  if ([string]$job.tray -ne 'auto' -and $null -eq $selectedSource) {
-    Write-Output '${JSON_MARKER}'
-    Write-Output (@{ok=$false;error='指定纸盒不可用，请刷新后重新选择或使用系统打印对话框。'} | ConvertTo-Json -Compress)
-    return
-  }
-  $doc.PrinterSettings.Copies = [int16]([math]::Max(1, [math]::Min(99, [int]$job.copies)))
-  if ($doc.PrinterSettings.CanDuplex) {
-    switch ([string]$job.duplex) {
-      'longEdge' { $doc.PrinterSettings.Duplex = [System.Drawing.Printing.Duplex]::Vertical }
-      'shortEdge' { $doc.PrinterSettings.Duplex = [System.Drawing.Printing.Duplex]::Horizontal }
-      default { $doc.PrinterSettings.Duplex = [System.Drawing.Printing.Duplex]::Simplex }
-    }
-  } else {
-    $doc.PrinterSettings.Duplex = [System.Drawing.Printing.Duplex]::Simplex
-  }
-  $doc.DefaultPageSettings.Color = [bool]$job.color
-  $doc.DefaultPageSettings.Landscape = [bool]$job.landscape
-  $doc.DefaultPageSettings.PaperSize = $selectedPaper
-  if ($null -ne $selectedSource) {
-    $doc.DefaultPageSettings.PaperSource = $selectedSource
-  }
-  $pageFiles = @($job.pageFiles)
-  $script:pageIndex = 0
-  $doc.add_QueryPageSettings({
-    param($sender, $e)
-    $e.PageSettings.PaperSize = $selectedPaper
-    if ($null -ne $selectedSource) {
-      $e.PageSettings.PaperSource = $selectedSource
-    }
-    $e.PageSettings.Landscape = [bool]$job.landscape
-    $e.PageSettings.Color = [bool]$job.color
-  })
-  $doc.add_PrintPage({
-    param($sender, $e)
-    $file = [string]$pageFiles[$script:pageIndex]
-    $img = [System.Drawing.Image]::FromFile($file)
-    try {
-      $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-      $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-      $x = -[single]$e.PageSettings.HardMarginX
-      $y = -[single]$e.PageSettings.HardMarginY
-      $w = [single]$e.PageBounds.Width
-      $h = [single]$e.PageBounds.Height
-      $e.Graphics.DrawImage($img, $x, $y, $w, $h)
-    } finally {
-      $img.Dispose()
-    }
-    $script:pageIndex++
-    $e.HasMorePages = ($script:pageIndex -lt $pageFiles.Count)
-  })
-  $doc.Print()
-  $out = @{
-    ok = $true
-    resolvedPaper = [string]$selectedPaper.PaperName
-    resolvedPaperKind = [int]$selectedPaper.RawKind
-    resolvedTray = if ($null -ne $selectedSource) { [string]$selectedSource.SourceName } else { 'auto' }
-    resolvedTrayKind = if ($null -ne $selectedSource) { [int]$selectedSource.RawKind } else { 0 }
-  }
-  Write-Output '${JSON_MARKER}'
-  Write-Output ($out | ConvertTo-Json -Depth 4 -Compress)
-} finally {
-  $doc.Dispose()
-}
 `;
 
 export function runPowerShellJson<T>(
@@ -310,6 +210,112 @@ export function runPowerShellJson<T>(
   });
 }
 
+export function resolveVectorPrintExe(): string {
+  const candidates = [
+    ...(typeof __dirname === "string"
+      ? [
+          path.join(__dirname, "print-native", "win-vector-print.exe"),
+          path.resolve(__dirname, "../../electron-dist/print-native/win-vector-print.exe"),
+        ]
+      : []),
+    ...(process.resourcesPath
+      ? [path.join(process.resourcesPath, "print-native", "win-vector-print.exe")]
+      : []),
+    path.resolve("electron-dist", "print-native", "win-vector-print.exe"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw Error("缺少 Windows 原生矢量打印组件（win-vector-print.exe）。");
+}
+
+function runVectorPrintExe<T>(
+  mode: "--print" | "--inspect" | "--selftest",
+  inputObj: unknown,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(Error("cancelled"));
+      return;
+    }
+    let exePath: string;
+    try {
+      exePath = resolveVectorPrintExe();
+    } catch (err) {
+      reject(err instanceof Error ? err : Error(String(err)));
+      return;
+    }
+    const child = spawn(exePath, [mode], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (err?: Error, value?: T) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+      if (err) reject(err);
+      else resolve(value as T);
+    };
+    const onAbort = () => {
+      try {
+        child.kill();
+      } catch {
+        // Ignore already exited child.
+      }
+      finish(Error("cancelled"));
+    };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // Ignore already exited child.
+      }
+      finish(Error("原生矢量打印执行超时。"));
+    }, timeoutMs);
+
+    child.stdin.on("error", () => {});
+    if (inputObj !== undefined) {
+      child.stdin.write(JSON.stringify(inputObj), "utf8");
+    }
+    child.stdin.end();
+
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (err) => finish(err));
+    child.on("close", (code) => {
+      const idx = stdout.lastIndexOf(JSON_MARKER);
+      if (idx >= 0) {
+        const jsonText = stdout.slice(idx + JSON_MARKER.length).trim();
+        try {
+          finish(undefined, JSON.parse(jsonText) as T);
+          return;
+        } catch (err) {
+          finish(err instanceof Error ? err : Error(String(err)));
+          return;
+        }
+      }
+      finish(
+        Error(
+          (stderr || stdout || `原生矢量打印退出码 ${code}`).trim(),
+        ),
+      );
+    });
+  });
+}
+
 async function queryWindowsPrinterRaw(
   deviceName: string,
   signal?: AbortSignal,
@@ -341,18 +347,44 @@ async function queryWindowsPrinterRaw(
   };
 }
 
+async function inspectPdfDocument(
+  pdfFile: string,
+  password?: string,
+  signal?: AbortSignal,
+): Promise<PdfInspectResult> {
+  if (process.platform !== "win32") {
+    return { ok: false, error: "仅 Windows 支持原生 PDF 检测。" };
+  }
+  try {
+    return await runVectorPrintExe<PdfInspectResult>(
+      "--inspect",
+      password ? { pdfFile, password } : { pdfFile },
+      30000,
+      signal,
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: message };
+  }
+}
+
 async function executeWindowsPrintJob(
   payload: NativeWinPrintPayload,
   signal?: AbortSignal,
+  secrets?: { password?: string },
 ): Promise<NativeWinPrintOutcome> {
   if (process.platform !== "win32") {
     return { ok: false, error: "仅 Windows 支持原生 DEVMODE 打印提交。" };
   }
   try {
-    const jobPath = writeJobMetadata(path.dirname(payload.pageFiles[0]),payload);
-    return await runPowerShellJson<NativeWinPrintOutcome>(
-      NATIVE_PRINT_PS,
-      { MFB_PRINT_JOB_PATH: jobPath },
+    // Persist only non-sensitive metadata for job diagnostics; password travels strictly via stdin.
+    writeJobMetadata(path.dirname(payload.pdfFile), payload);
+    const input = secrets?.password
+      ? { ...payload, password: secrets.password }
+      : payload;
+    return await runVectorPrintExe<NativeWinPrintOutcome>(
+      "--print",
+      input,
       120000,
       signal,
     );
@@ -363,11 +395,32 @@ async function executeWindowsPrintJob(
   }
 }
 
+async function runVectorPrintSelfTest(
+  signal?: AbortSignal,
+): Promise<VectorPrintSelfTestResult> {
+  if (process.platform !== "win32") {
+    return { ok: false, error: "仅 Windows 支持原生矢量打印自检。" };
+  }
+  try {
+    return await runVectorPrintExe<VectorPrintSelfTestResult>(
+      "--selftest",
+      undefined,
+      15000,
+      signal,
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: message };
+  }
+}
+
 /**
  * Mutable adapter object so automated tests can replace Spooler calls
  * without touching Windows Spooler or any physical printer.
  */
 export const winSpooler = {
   queryWindowsPrinterRaw,
+  inspectPdfDocument,
   executeWindowsPrintJob,
+  runVectorPrintSelfTest,
 };

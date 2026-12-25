@@ -88,7 +88,7 @@ magic-file-box/
 ## 通用打印链路
 
 1. 仅 PDF、DOCX 与图片提供打印入口，由 [printing/window.ts](../electron/printing/window.ts) 与 [usePrintQueue.ts](../src/components/printing/usePrintQueue.ts) 组织单文件左右分栏或批量「左队列 + 右详情」界面，视口锁定在 `100vh` 内。
-2. Windows 下默认走 [nativeWinPrint.ts](../electron/printing/nativeWinPrint.ts) + [winSpooler.ts](../electron/printing/winSpooler.ts)：`printToPDF` 输出精确版面后在隐藏渲染窗口光栅化为临时 PNG（存放在 [printTemp.ts](../electron/printing/printTemp.ts) 管理的 `256 MiB` 隔离任务目录），再调用内置 .NET `PrintDocument` 携带纸张、纸盒、彩色与双面参数提交；勾选“使用系统打印对话框”时回退至 `webContents.print({ silent: false })`。
+2. Windows 下默认走 [nativeWinPrint.ts](../electron/printing/nativeWinPrint.ts) + [winSpooler.ts](../electron/printing/winSpooler.ts) 原生矢量打印路径：PDF 直接携带页码、页序、缩放与密码（仅经管道传递），DOCX / 图片先由 `printToPDF` 生成精确矢量 PDF 并暂存于 [printTemp.ts](../electron/printing/printTemp.ts) 管理的 `256 MiB` 隔离任务目录，再由内置 PDFium 矢量打印器（`win-vector-print.exe` + `pdfium.dll`）携带纸张、纸盒、彩色与双面 `DEVMODE` 参数以 EMF 纯矢量模式提交给 Windows Print Spooler；勾选“使用系统打印对话框”时回退至 `webContents.print({ silent: false })`。
 3. [capabilities.ts](../electron/printing/capabilities.ts) 与 [parseCapabilities.ts](../electron/printing/parseCapabilities.ts) 查询并解析驱动能力（会话级缓存、跳过常见虚拟打印机自动检测）。
 
 ## 设置、更新、安全与样式

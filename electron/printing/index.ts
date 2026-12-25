@@ -20,7 +20,8 @@ interface ActiveJob {
   consumed?: boolean;
 }
 const jobs = new Map<number, ActiveJob>();
-export function hasActivePrintJobs(){return jobs.size>0;}
+let activeDirectJobs = 0;
+export function hasActivePrintJobs(){return jobs.size>0||activeDirectJobs>0;}
 let queue = Promise.resolve();
 let worker: BrowserWindow | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -117,6 +118,34 @@ export function setupPrinting(local: Session) {
     const printers = await event.sender.getPrintersAsync();
     if (!printers.some((p) => p.name === options.deviceName))
       throw Error("打印机不可用，请重新选择。");
+    if (file.ext === "pdf" && process.platform === "win32" && options.useSystemDialog !== true) {
+      const abortController = new AbortController();
+      const abort = () => abortController.abort();
+      owner.once("destroyed", abort);
+      activeDirectJobs++;
+      try {
+        const capabilities = await getPrinterCapabilities(options.deviceName, !isVirtualPrinterName(options.deviceName));
+        if (abortController.signal.aborted) return { status: "cancelled" };
+        return await submitNativeWinPrint({
+          options,
+          documentName: file.name,
+          capabilities,
+          signal: abortController.signal,
+          sourcePdfBytes: file.bytes,
+          password: file.view?.pdfPassword,
+        });
+      } catch (err) {
+        if (abortController.signal.aborted) return { status: "cancelled" };
+        const message = err instanceof Error ? err.message : String(err);
+        if (/纸盒|纸张|不一致|失效|没有检测到|Windows 原生打印/.test(message)) {
+          return { status: "failed", reason: message };
+        }
+        throw err instanceof Error ? err : Error(message);
+      } finally {
+        activeDirectJobs--;
+        owner.removeListener("destroyed", abort);
+      }
+    }
     return new Promise<PrintSubmitResult>((resolve, reject) => {
           if (owner.isDestroyed()) {
             reject(Error("预览窗口已关闭。"));
@@ -234,7 +263,6 @@ export function setupPrinting(local: Session) {
         if (entry.abortController.signal.aborted) return;
         const result = await submitNativeWinPrint({
           webContents: event.sender,
-          token,
           options,
           documentName: entry.fileName,
           capabilities,
@@ -252,11 +280,12 @@ export function setupPrinting(local: Session) {
       } catch (err) {
         if (jobs.get(event.sender.id) !== entry) return;
         const message = err instanceof Error ? err.message : String(err);
+        const rejectDirect = !/纸盒|纸张|不一致|失效|没有检测到|打印窗口已关闭/.test(message);
         finish(
           event.sender.id,
           err instanceof Error ? err : Error(message),
           token,
-          { status: "failed", reason: message },
+          rejectDirect ? undefined : { status: "failed", reason: message },
         );
       }
     })();

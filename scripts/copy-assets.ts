@@ -51,4 +51,10 @@ for (const name of [
   "saxes",
 ])
   collect(name);
+const pdfiumLicensePath = "electron-dist/print-native/PDFIUM-LICENSE.txt";
+if (existsSync(pdfiumLicensePath)) {
+  notices.push(
+    `\nPDFium (chromium/8230, pdfium-binaries)\nLicense: Apache-2.0 / BSD-3-Clause (PDFium) & MIT (pdfium-binaries)\n${readFileSync(pdfiumLicensePath, "utf8")}`,
+  );
+}
 writeFileSync("dist/THIRD-PARTY-NOTICES.txt", notices.join("\n"));

@@ -19,8 +19,9 @@ import {
 import { buildNativeWinPrintPayload } from "../electron/printing/nativePayload";
 import {
   QUERY_CAPABILITIES_PS,
-  NATIVE_PRINT_PS,
+  resolveVectorPrintExe,
   runPowerShellJson,
+  winSpooler,
 } from "../electron/printing/winSpooler";
 
 // 1. Schema normalization & paper matching
@@ -161,13 +162,17 @@ const payload = buildNativeWinPrintPayload(
     duplex: "longEdge",
   },
   "测试文档.pdf",
-  ["C:\\temp\\page-0000.png"],
+  { pdfFile: "C:\\temp\\document.pdf", layoutMode: "source", pages: [1, 2] },
   ippCaps,
 );
 assert.equal(payload.paperKind, 11);
 assert.equal(payload.trayId, 258);
 assert.equal(payload.trayName, "纸盒 2");
 assert.equal(payload.landscape, true);
+assert.equal(payload.layoutMode, "source");
+assert.equal(payload.marginMm, 10);
+assert.equal(payload.scale, "fit");
+assert.deepEqual(payload.pages, [1, 2]);
 assert.equal(payload.widthHundredthsInch, 583);
 assert.equal(payload.heightHundredthsInch, 827);
 assert.equal(payload.copies, 2);
@@ -175,14 +180,16 @@ assert.equal(payload.copies, 2);
 const autoPayload = buildNativeWinPrintPayload(
   { ...printDefaults, deviceName: "Office MFP", paper: "A4", tray: "auto" },
   "doc.pdf",
-  ["C:\\temp\\page-0000.png"],
+  { pdfFile: "C:\\temp\\doc.pdf", layoutMode: "prebuilt", pages: [1] },
   ippCaps,
 );
 assert.equal(autoPayload.paperKind, 9);
 assert.equal(autoPayload.trayId, 259);
+assert.equal(autoPayload.layoutMode, "prebuilt");
+assert.equal(autoPayload.marginMm, 0);
 const a5 = {...printDefaults,deviceName:"Office MFP",paper:"A5" as const};
 const resolveTray = (caps:PrinterCapabilities, tray="auto") =>
-  buildNativeWinPrintPayload({...a5,tray},"test.pdf",[],caps);
+  buildNativeWinPrintPayload({...a5,tray},"test.pdf",{pdfFile:"test.pdf",layoutMode:"source",pages:[1]},caps);
 assert.equal(resolveTray(ippCaps).trayId,258);
 assert.equal(resolveTray({...ippCaps,trays:[...ippCaps.trays,{key:"bin:42",id:42,name:"备用",loadedPaper:"A5"}]}).trayId,undefined);
 assert.equal(resolveTray({...ippCaps,trays:[]}).trayId,undefined);
@@ -202,14 +209,16 @@ assert.throws(()=>chargePage(0,32*mib+1),/容量/);
 const root=mkdtempSync(path.join(os.tmpdir(),"mfb-unit-"));
 const temp=new PrintTemp(root);
 const orphan=temp.create();
+const pdfDoc=path.join(orphan,"document.pdf");
 const image=path.join(orphan,"page-0000.png");
+writeFileSync(pdfDoc,"%PDF-1.4\n");
 writeFileSync(image,"test");
 assert.throws(()=>writeJobMetadata(orphan,"x".repeat(2*mib)),/容量/);
 const meta=writeJobMetadata(orphan,{test:true});
 const unrelated=path.join(root,"other.txt");
 writeFileSync(unrelated,"keep");
 new PrintTemp(root).recover();
-assert.ok(!existsSync(image)&&!existsSync(meta)&&!existsSync(orphan));
+assert.ok(!existsSync(pdfDoc)&&!existsSync(image)&&!existsSync(meta)&&!existsSync(orphan));
 assert.ok(existsSync(unrelated));
 unlinkSync(unrelated);
 rmdirSync(root);
@@ -232,44 +241,43 @@ for (const name of [
   assert.equal(isVirtualPrinterName(name), false, `Expected physical: ${name}`);
 }
 
-// 7. Syntax-only PowerShell AST parse + pure-echo execution check (ZERO printer contact)
+// 7. Native PDFium vector helper self-test & PowerShell capability AST check (ZERO printer contact)
 if (process.platform === "win32") {
-  // Execute only the source-selection fragment against plain objects, with no print APIs.
-  const selection=NATIVE_PRINT_PS.slice(NATIVE_PRINT_PS.indexOf("  $selectedSource = $null"),NATIVE_PRINT_PS.indexOf("  $doc.PrinterSettings.Copies"));
-  assert.ok(selection.includes("指定纸盒不可用")&&!/Print\(|Add-Type|New-Object/.test(selection));
-  const missing=await runPowerShellJson<{ok:boolean;error:string}>(`
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$job = @{tray='bin:258';trayId=258;trayName='Tray 2'}
-$doc = @{PrinterSettings=@{PaperSources=@(@{RawKind=259;SourceName='Tray 2'})}}
-${selection}
-throw 'Unexpected fallback'
-`,{},10000);
-  assert.equal(missing.ok,false);
-  assert.match(missing.error,/指定纸盒不可用/);
-  for (const [label, script] of [
-    ["QUERY_CAPABILITIES_PS", QUERY_CAPABILITIES_PS],
-    ["NATIVE_PRINT_PS", NATIVE_PRINT_PS],
-  ] as const) {
-    const check = spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; $code = [Console]::In.ReadToEnd(); $errors = $null; $tokens = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($code, [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }",
-      ],
-      {
-        input: script,
-        encoding: "utf8",
-        windowsHide: true,
-      },
-    );
-    assert.equal(
-      check.status,
-      0,
-      `${label} syntax error: ${check.stderr || check.stdout}`,
-    );
-  }
+  assert.ok(existsSync(resolveVectorPrintExe()), "win-vector-print.exe must be built");
+  const selfTest = await winSpooler.runVectorPrintSelfTest();
+  assert.equal(selfTest.ok, true, selfTest.error);
+  assert.equal(selfTest.emfMode, true);
+  assert.ok((selfTest.prebuiltW || 0) > (selfTest.prebuiltH || 0));
+  assert.ok((selfTest.actualH || 0) > 6900);
+
+  const inspected = await winSpooler.inspectPdfDocument(path.resolve("work/fixtures/document.pdf"));
+  assert.equal(inspected.ok, true, inspected.error);
+  assert.equal(inspected.pageCount, 2);
+  assert.equal(inspected.printAllowed, true);
+  assert.equal(inspected.pages?.length, 2);
+
+  const missingPdf = await winSpooler.inspectPdfDocument(path.resolve("work/fixtures/does-not-exist.pdf"));
+  assert.equal(missingPdf.ok, false);
+
+  const check = spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; $code = [Console]::In.ReadToEnd(); $errors = $null; $tokens = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($code, [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }",
+    ],
+    {
+      input: QUERY_CAPABILITIES_PS,
+      encoding: "utf8",
+      windowsHide: true,
+    },
+  );
+  assert.equal(
+    check.status,
+    0,
+    `QUERY_CAPABILITIES_PS syntax error: ${check.stderr || check.stdout}`,
+  );
   const echoScript = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
@@ -289,5 +297,5 @@ if (-not [string]::IsNullOrEmpty($val)) {
 }
 
 console.log(
-  "PASS unit: printer capabilities parser, validation, tray hints, native payload, and PowerShell AST syntax",
+  "PASS unit: printer capabilities parser, vector print self-test, tray hints, native payload, and PowerShell AST syntax",
 );

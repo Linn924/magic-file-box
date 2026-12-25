@@ -23,25 +23,22 @@ const suite: Suite = async (c) => {
     capabilitiesXml: "",
   };
   const calls: Array<{
-    paper: string;
-    paperKind: number;
-    tray: string;
-    trayId?: number;
     pages: number;
     source: number;
     pdfPages: number;
-    copies: number;
     worker: number;
-    landscape: boolean;
     renderScale: number;
-    jobDir: string;
-    pngRatio: number;
   }> = [];
-  const dialogCalls: Array<{ silent: boolean; pageSize: string; deviceName: string }> = [];
-  let failed = "";
+  const callCount = () => calls.length;
+  const dialogCalls: Array<{
+    silent: boolean;
+    pageSize: string;
+    deviceName: string;
+    renderScale: number;
+  }> = [];
+  const dialogCount = () => dialogCalls.length;
+  const nativeCount = () => printTestDriver.nativePrints.length;
   let callbackReason: string | undefined;
-  let hold = false;
-  let release: (() => void) | undefined;
   const realDialog = dialog.showOpenDialog;
   // Never contact a physical printer. Both winSpooler and wc.print are intercepted.
   let enumerations=0;
@@ -71,11 +68,6 @@ const suite: Suite = async (c) => {
     ]; };
     const originalPrintToPDF = wc.printToPDF.bind(wc);
     wc.printToPDF = (async (pdfOptions: Electron.PrintToPDFOptions) => {
-      if (hold) {
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
-      }
       const data = await wc.executeJavaScript(
         "(()=>{const pages=[...document.querySelectorAll('.print-sheet')];return{pages:pages.length,source:Number(pages[0]?.dataset.sourcePage),scale:Number(pages[0]?.querySelector('canvas')?.dataset.renderScale),painted:pages.every(p=>{const c=p.querySelector('canvas'),i=p.querySelector('img');return c?c.width>0:i?i.complete&&i.naturalWidth>0:!!p.querySelector('section.docx')&&p.textContent.trim().length>0})}})()",
       );
@@ -88,63 +80,40 @@ const suite: Suite = async (c) => {
         .toString("latin1")
         .match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
       if (!box) throw Error("Missing MediaBox in rendered PDF");
-      const record: (typeof calls)[number] = {
+      calls.push({
         worker: wc.id,
-        landscape: false,
         renderScale: data.scale,
-        paper: "",
-        paperKind: 0,
-        tray: "auto",
         pages: data.pages,
         source: data.source,
         pdfPages: count,
-        copies: 1,
-        jobDir: "",
-        pngRatio: 0,
-      };
-      calls.push(record);
-      if (callbackReason) {
-        const reason = callbackReason;
-        callbackReason = undefined;
-        const isCancelled = /^(cancelled|canceled)$/i.test(reason.trim());
-        printTestDriver.nextOutcome = {
-          ok: false,
-          cancelled: isCancelled,
-          error: reason,
-        };
-      }
+      });
       return buffer;
     }) as typeof wc.printToPDF;
 
     wc.print = (options, callback) => {
-      dialogCalls.push({
-        silent: Boolean(options?.silent),
-        pageSize: String(options?.pageSize),
-        deviceName: String(options?.deviceName),
-      });
-      if (callbackReason) {
-        const reason = callbackReason;
-        callbackReason = undefined;
-        callback?.(false, reason);
-      } else {
-        callback?.(true, "");
-      }
+      void wc
+        .executeJavaScript(
+          "Number(document.querySelector('.print-sheet canvas')?.dataset.renderScale||0)",
+        )
+        .then((renderScale: number) => {
+          dialogCalls.push({
+            silent: Boolean(options?.silent),
+            pageSize: String(options?.pageSize),
+            deviceName: String(options?.deviceName),
+            renderScale,
+          });
+          if (callbackReason) {
+            const reason = callbackReason;
+            callbackReason = undefined;
+            callback?.(false, reason);
+          } else {
+            callback?.(true, "");
+          }
+        })
+        .catch((err) => callback?.(false, String(err)));
     };
   };
   app.on("web-contents-created", intercept);
-  function syncLatestCall() {
-    const rec = printTestDriver.nativePrints.at(-1);
-    const call = calls.at(-1);
-    if (!rec || !call) return;
-    call.paper = rec.payload.paper;
-    call.paperKind = rec.payload.paperKind;
-    call.tray = rec.payload.tray;
-    call.trayId = rec.payload.trayId;
-    call.landscape = rec.payload.landscape;
-    call.copies = rec.payload.copies;
-    call.jobDir = rec.jobDir;
-    call.pngRatio = rec.pages[0] ? rec.pages[0].width / rec.pages[0].height : 0;
-  }
   async function waitPrintPanel(): Promise<BrowserWindow> {
     for (let i = 0; i < 50; i++) {
       const w = BrowserWindow.getAllWindows().find(
@@ -219,7 +188,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "print panel header buttons fit without horizontal overflow",
-      "(()=>{const ws=document.querySelector('.print-workspace'),top=document.querySelector('.print-top');if(!ws||!top)return false;const t=top.getBoundingClientRect();return ws.scrollWidth<=ws.clientWidth+1&&[...document.querySelectorAll('.print-top-actions button')].every(b=>b.getBoundingClientRect().right<=t.right+1)})()",
+      "(()=>{const ws=document.querySelector('.print-workspace'),top=document.querySelector('.print-top');if(!ws||!top)return false;const t=top.getBoundingClientRect();return ws.scrollWidth<=ws.clientWidth+1&&[...document.querySelectorAll('.print-top-actions button')].every(b=>{const s=getComputedStyle(b);return b.getBoundingClientRect().right<=t.right+1&&s.backgroundColor!=='rgba(0, 0, 0, 0)'&&parseFloat(s.borderTopWidth)>0})})()",
     );
     await c.snapshot(win, "print-settings-without-dimensions");
     await c.click(win, ".print-range-custom");
@@ -246,10 +215,15 @@ const suite: Suite = async (c) => {
       "system printer queue button present",
       "!!document.querySelector('.open-print-queue')",
     );
-    // Select A5 + Tray 1 (loaded A4) -> verify mismatch warning suggests Tray 2 with quick fix
+    // Select A5 + Tray 1 (loaded A4) -> verify A5 defaults to landscape & mismatch warning suggests Tray 2 with quick fix
     await c.evaluate(
       win,
       "(()=>{const s=document.querySelector('[aria-label=打印纸张]');s.value='A5';s.dispatchEvent(new Event('change',{bubbles:true}));const t=document.querySelector('[aria-label=打印纸盒]');t.value='bin:259';t.dispatchEvent(new Event('change',{bubbles:true}))})()",
+    );
+    await c.check(
+      win,
+      "selecting A5 defaults orientation to landscape",
+      "document.querySelector('[aria-label=方向] button:nth-child(2)')?.getAttribute('aria-pressed')==='true'&&document.querySelector('.paper-caption')?.textContent.includes('A5 横向')",
     );
     await c.check(
       win,
@@ -259,8 +233,8 @@ const suite: Suite = async (c) => {
     await c.click(win, ".print-go");
     await c.check(win,"known paper mismatch stops silent submission",
       "document.querySelector('.print-status.failed')?.textContent.includes('不一致')");
-    if (printTestDriver.nativePrints.length || calls.length) throw Error("Conflict reached print output");
-    // Click quick-fix button to switch to Tray 2 (loaded A5) and submit through mocked native Windows DEVMODE path
+    if (printTestDriver.nativePrints.length || callCount()) throw Error("Conflict reached print output");
+    // Click quick-fix button to switch to Tray 2 (loaded A5) and submit through native PDFium vector path
     await c.click(win, ".warn-action", "切到纸盒 2");
     await c.click(win, ".pdf-print-panel .primary");
     await c.check(
@@ -269,76 +243,100 @@ const suite: Suite = async (c) => {
       "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
     if(enumerations<2)throw Error("Submission must re-enumerate");
-    syncLatestCall();
+    const rec0 = printTestDriver.nativePrints.at(-1);
     if (
-      failed ||
-      calls[0]?.paper !== "A5" ||
-      calls[0]?.paperKind !== 11 ||
-      calls[0]?.trayId !== 258 ||
-      calls[0]?.pages !== 2 ||
-      calls[0]?.pdfPages !== 2 ||
-      Math.abs(calls[0]!.pngRatio - 148 / 210) > 0.03
+      !rec0 ||
+      nativeCount() !== 1 ||
+      callCount() !== 0 ||
+      rec0.layoutMode !== "source" ||
+      rec0.payload.paper !== "A5" ||
+      rec0.payload.paperKind !== 11 ||
+      rec0.payload.trayId !== 258 ||
+      rec0.payload.landscape !== true ||
+      JSON.stringify(rec0.payload.pages) !== "[1,2]" ||
+      rec0.pdfPageCount !== 2 ||
+      rec0.pdfByteLength <= 0
     )
       throw Error(
-        "A5 all-page native DEVMODE validation " + JSON.stringify(calls) + " " + failed,
+        "A5 all-page native vector validation " + JSON.stringify(printTestDriver.nativePrints),
       );
-    if (calls[0]!.jobDir && existsSync(calls[0]!.jobDir)) {
-      throw Error("Native print temp folder was not cleaned up: " + calls[0]!.jobDir);
+    if (rec0.jobDir && existsSync(rec0.jobDir)) {
+      throw Error("Native print temp folder was not cleaned up: " + rec0.jobDir);
     }
-    c.pass("A5 + Tray 2 submits native paperKind=11, trayId=258 and cleans up temp dir");
+    c.pass("A5 defaults to landscape, + Tray 2 submits native vector PDF paperKind=11, trayId=258 and cleans up temp dir");
 
-    // Verify system print dialog fallback routes to wc.print({ silent: false })
+    // Verify system print dialog fallback routes to wc.print({ silent: false }) with 300 DPI fallback canvas
     await c.evaluate(
       win,
       "(()=>{const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
-    const nativeBeforeDialog = printTestDriver.nativePrints.length;
+    const nativeBeforeDialog = nativeCount();
     await c.click(win, ".pdf-print-panel .primary");
     await c.check(
       win,
       "system dialog fallback submits through wc.print",
       "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
+    const expectedA5Fit300 = (190 * 300) / (25.4 * 500);
     if (
-      printTestDriver.nativePrints.length !== nativeBeforeDialog ||
-      dialogCalls.length !== 1 ||
+      nativeCount() !== nativeBeforeDialog ||
+      dialogCount() !== 1 ||
       dialogCalls[0]!.silent !== false ||
-      dialogCalls[0]!.pageSize !== "A5"
+      dialogCalls[0]!.pageSize !== "A5" ||
+      callCount() !== 0 ||
+      Math.abs(dialogCalls[0]!.renderScale - expectedA5Fit300) > 0.01
     )
-      throw Error("System dialog fallback did not route to silent:false: " + JSON.stringify(dialogCalls));
-    c.pass("system print dialog toggle routes to wc.print({ silent: false })");
+      throw Error("System dialog fallback did not route to silent:false at 300 DPI: " + JSON.stringify({ dialogCalls, calls }));
+    c.pass("system print dialog toggle routes to wc.print({ silent: false }) at 300 DPI");
     await c.evaluate(
       win,
       "(()=>{const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=false;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
 
-    // Selected page + actual size
+    // Selected page + actual size via native vector path
     await c.click(win, ".print-range-custom");
     await c.evaluate(
       win,
       "(()=>{const r=document.querySelector('.print-range input');r.value='2';r.dispatchEvent(new Event('input',{bubbles:true}));const s=document.querySelector('[aria-label=打印缩放]');s.value='actual';s.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
     await c.click(win, ".pdf-print-panel .primary");
-    await c.pause(400);
+    await c.pause(200);
     await c.check(
       win,
       "selected page printed",
       "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
-    syncLatestCall();
+    const rec1 = printTestDriver.nativePrints.at(-1);
     if (
-      calls[1]?.pages !== 1 ||
-      calls[1]?.source !== 2 ||
-      calls[1]?.pdfPages !== 1
+      !rec1 ||
+      nativeCount() !== 2 ||
+      callCount() !== 0 ||
+      rec1.layoutMode !== "source" ||
+      rec1.payload.scale !== "actual" ||
+      JSON.stringify(rec1.payload.pages) !== "[2]" ||
+      rec1.pdfPageCount !== 2
     )
-      throw Error("Page range " + JSON.stringify(calls));
-    if (Math.abs(calls[1].renderScale - 150 / 72) > 0.001)
-      throw Error("Actual size must preserve 150 DPI original scale");
-    c.pass("actual-size print retains scale and clips to printable paper area");
+      throw Error("Selected page vector print validation " + JSON.stringify(printTestDriver.nativePrints));
+    c.pass("actual-size vector print retains scale and selected page without canvas worker");
     await c.evaluate(
       win,
-      "(()=>{const s=document.querySelector('[aria-label=打印缩放]');s.value='fit';s.dispatchEvent(new Event('change',{bubbles:true}))})()",
+      "(()=>{const s=document.querySelector('[aria-label=打印缩放]');s.value='fit';s.dispatchEvent(new Event('change',{bubbles:true}));const p=document.querySelector('[aria-label=打印纸张]');p.value='A4';p.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
+    await c.check(
+      win,
+      "switching back from auto-A5 restores portrait orientation",
+      "document.querySelector('[aria-label=方向] button:nth-child(1)')?.getAttribute('aria-pressed')==='true'",
+    );
+    await c.evaluate(
+      win,
+      "(()=>{const p=document.querySelector('[aria-label=打印纸张]');p.value='A5';p.dispatchEvent(new Event('change',{bubbles:true}))})()",
+    );
+    await c.check(
+      win,
+      "re-selecting A5 defaults to landscape again",
+      "document.querySelector('[aria-label=方向] button:nth-child(2)')?.getAttribute('aria-pressed')==='true'",
+    );
+    await c.click(win, "[aria-label=方向] button:nth-child(1)");
     dialog.showOpenDialog = (async () => ({
       canceled: false,
       filePaths: [c.fixture("document.pdf")],
@@ -356,30 +354,27 @@ const suite: Suite = async (c) => {
     );
     await c.click(win, "[aria-label=方向] button:nth-child(2)");
     await c.click(win, ".pdf-print-panel .primary");
-    await c.pause(400);
+    await c.pause(200);
     await c.check(
       win,
       "batch submits both PDF jobs",
       "[...document.querySelectorAll('.print-files li')].every(row=>row.textContent.includes('已提交到系统队列'))",
     );
-    if (calls.length !== 4)
-      throw Error("Batch queue did not submit exactly two jobs");
-    if (calls[2].worker !== calls[3].worker)
-      throw Error("Consecutive batch files must reuse the hidden print window");
+    if (nativeCount() !== 4 || callCount() !== 0)
+      throw Error("Batch vector queue did not submit exactly two direct jobs");
     const rec2 = printTestDriver.nativePrints.at(-2)!;
     const rec3 = printTestDriver.nativePrints.at(-1)!;
-    c.pass("batch reuses hidden print window with isolated A5/A4 layouts");
+    c.pass("batch vector print runs directly without hidden render window");
     if (
       rec2.payload.paper !== "A5" ||
-      calls[2].source !== 2 ||
-      calls[2].pages !== 1 ||
+      JSON.stringify(rec2.payload.pages) !== "[2]" ||
       rec3.payload.paper !== "A4" ||
+      JSON.stringify(rec3.payload.pages) !== "[1,2]" ||
       !rec3.payload.landscape ||
       rec2.payload.landscape ||
-      calls[3].pages !== 2 ||
       rec3.payload.copies !== 2
     )
-      throw Error("Per-file settings not isolated: " + JSON.stringify({ calls, rec2, rec3 }));
+      throw Error("Per-file settings not isolated: " + JSON.stringify({ rec2, rec3 }));
 
     // Select first item (A5 + Tray 2) for capability switching checks
     await c.click(win, ".print-files li:first-child");
@@ -458,6 +453,7 @@ const suite: Suite = async (c) => {
       "(()=>{const colorBtn=document.querySelector('[aria-label=颜色] button:first-child');const duplex=document.querySelector('[aria-label=单双面]');return !!colorBtn&&!colorBtn.disabled&&!!duplex&&!duplex.disabled&&!!document.querySelector('[aria-label=打印纸盒]')})()",
     );
 
+    const beforeUnchecked = printTestDriver.nativePrints.length;
     await c.click(win, ".print-files li:first-child .print-selected");
     await c.click(win, ".pdf-print-panel .primary");
     await c.pause(300);
@@ -466,9 +462,8 @@ const suite: Suite = async (c) => {
       "unchecked PDF is not submitted",
       "document.querySelector('.print-status').textContent==='未勾选'&&document.querySelectorAll('.print-status')[1].textContent.includes('已提交')",
     );
-    if (Number(calls.length) !== 5) throw Error("Unchecked PDF was printed");
+    if (printTestDriver.nativePrints.length !== beforeUnchecked + 1) throw Error("Unchecked PDF was printed");
     await c.click(win, ".print-files li:first-child .print-selected");
-    calls.pop();
     await c.evaluate(
       win,
       "(()=>{const r=document.querySelector('.print-range input');r.value='999';r.dispatchEvent(new Event('input',{bubbles:true}));const t=document.querySelector('[aria-label=打印纸盒]');t.value='bin:258';t.dispatchEvent(new Event('change',{bubbles:true}));const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
@@ -486,13 +481,14 @@ const suite: Suite = async (c) => {
       "(()=>{const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=false;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
     await c.click(win, ".apply-print-all");
+    const beforeInvalid = printTestDriver.nativePrints.length;
     await c.click(win, ".pdf-print-panel .primary");
     await c.check(
       win,
       "invalid ranges fail without printing",
       "[...document.querySelectorAll('.print-files li')].every(row=>row.textContent.includes('失败'))",
     );
-    if (calls.length !== 4) throw Error("Invalid range submitted a print job");
+    if (printTestDriver.nativePrints.length !== beforeInvalid) throw Error("Invalid range submitted a print job");
     await c.pause(150);
     await c.evaluate(
       win,
@@ -501,7 +497,8 @@ const suite: Suite = async (c) => {
     await c.pause(80);
     await c.click(win, ".apply-print-all");
     await c.pause(150);
-    hold = true;
+    const beforeStop = printTestDriver.nativePrints.length;
+    printTestDriver.hold = true;
     await c.check(
       win,
       "print go available before stop test",
@@ -513,36 +510,24 @@ const suite: Suite = async (c) => {
       "busy batch shows stop control",
       "!![...document.querySelectorAll('.pdf-print-panel footer button')].find((b)=>b.textContent&&b.textContent.includes('停止'))",
     );
-    for (let i = 0; i < 100 && !release; i++) await c.pause(50);
-    if (!release) throw Error("Print job not ready for stop test");
+    for (let i = 0; i < 100 && !printTestDriver.release; i++) await c.pause(50);
+    if (!printTestDriver.release) throw Error("Print job not ready for stop test");
     await c.snapshot(win, "print-fields-disabled-light");
     c.program.updateSettings({ theme: "dark" });
     await c.snapshot(win, "print-fields-disabled-dark");
     c.program.updateSettings({ theme: "light" });
-    const heldWorker = BrowserWindow.getAllWindows().find((w) =>
-      w.webContents.getURL().includes("?print=1"),
-    );
-    if (!heldWorker) throw Error("Missing active print worker");
-    await c.evaluate(
-      heldWorker,
-      "window.localPreview.printReady('late failure','old-task-token')",
-    );
-    await c.evaluate(
-      heldWorker,
-      "window.localPreview.printReady(undefined,document.querySelector('.pdf-print-document').dataset.jobToken)",
-    );
     await c.click(win, ".pdf-print-panel footer button", "停止后续任务");
-    hold = false;
-    release();
+    printTestDriver.hold = false;
+    printTestDriver.release();
     await c.check(
       win,
       "stop keeps later PDFs unsubmitted",
       "document.querySelectorAll('.print-files li')[1].textContent.includes('未提交')",
     );
-    if (Number(calls.length) !== 5)
+    if (printTestDriver.nativePrints.length !== beforeStop + 1)
       throw Error("Stop submitted unexpected jobs");
     c.pass(
-      "PDF all pages and selected page render to actual print layout without physical printing",
+      "PDF vector print handles selected pages and mid-batch stop cleanly without physical printing",
     );
     await c.snapshot(win, "pdf-print-settings");
     dialog.showOpenDialog = (async () => ({
@@ -676,12 +661,24 @@ const suite: Suite = async (c) => {
       w.webContents.getURL().includes("print-panel=1"),
     );
     if (!panelAll) throw Error("No print panel");
-    await c.check(panelAll,'only the current tab enters the queue', "!!document.querySelector('.add-window-files')&&!document.querySelector('.print-batch-sidebar')");
+    await c.check(panelAll,'only the current tab enters the queue and add button is visible', "(()=>{const btn=document.querySelector('.add-window-files');if(!btn||document.querySelector('.print-batch-sidebar'))return false;const s=getComputedStyle(btn);return !!btn.querySelector('svg.btn-icon')&&s.backgroundColor!=='rgba(0, 0, 0, 0)'&&parseFloat(s.borderTopWidth)>0})()");
     await c.click(panelAll,'.add-window-files');
     await c.check(
       panelAll,
-      "add window files includes each printable tab",
-      "document.querySelectorAll('.print-files li').length===2",
+      "add window files includes each printable tab and hides button",
+      "document.querySelectorAll('.print-files li').length===2&&!document.querySelector('.add-window-files')",
+    );
+    await c.click(panelAll, ".print-files li:nth-child(2) [aria-label=移除]");
+    await c.check(
+      panelAll,
+      "removing down to one file restores add-window-files button",
+      "!document.querySelector('.print-batch-sidebar')&&!!document.querySelector('.add-window-files')",
+    );
+    await c.click(panelAll, ".add-window-files");
+    await c.check(
+      panelAll,
+      "re-adding window files restores both printable tabs",
+      "document.querySelectorAll('.print-files li').length===2&&!document.querySelector('.add-window-files')",
     );
     c.close(panelAll);
     c.close(multi[0]);
@@ -691,7 +688,7 @@ const suite: Suite = async (c) => {
     const budgetPreview = await c.open("print-budget.pdf");
     await c.click(budgetPreview, ".pdf-print-button");
     const budgetPanel = await waitPrintPanel();
-    const beforeBudget = calls.length;
+    const beforeBudgetNative = printTestDriver.nativePrints.length;
     await c.check(
       budgetPanel,
       "budget print entry ready",
@@ -700,12 +697,29 @@ const suite: Suite = async (c) => {
     await c.click(budgetPanel, ".print-go");
     await c.check(
       budgetPanel,
-      "oversized raster job rejected with split-range guidance",
+      "native vector PDF print submits 80-page document directly without canvas pixel cap",
+      "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
+    );
+    if (
+      printTestDriver.nativePrints.length !== beforeBudgetNative + 1 ||
+      printTestDriver.nativePrints.at(-1)!.payload.pages.length !== 80
+    )
+      throw Error("Native vector print failed on 80-page PDF");
+    await c.click(budgetPanel, ".print-more-toggle");
+    await c.evaluate(
+      budgetPanel,
+      "(()=>{const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
+    );
+    const beforeDialogBudget = dialogCount();
+    await c.click(budgetPanel, ".print-go");
+    await c.check(
+      budgetPanel,
+      "oversized raster system-dialog fallback rejected with split-range guidance",
       "document.querySelector('.print-status')?.textContent.includes('页数较多')",
     );
-    if (calls.length !== beforeBudget)
-      throw Error("Oversized raster job reached printer");
-    c.pass("print pixel budget rejects long PDF without submitting a job");
+    if (dialogCount() !== beforeDialogBudget)
+      throw Error("Oversized raster job reached printer dialog");
+    c.pass("native vector prints long PDF directly while 300 DPI fallback keeps pixel budget");
     c.close(budgetPanel);
     c.close(budgetPreview);
     encryptedFixture(c.fixture("print-encrypted.pdf"));
@@ -726,7 +740,7 @@ const suite: Suite = async (c) => {
     );
     await c.click(encrypted, ".pdf-print-button");
     const encryptedPanel = await waitPrintPanel();
-    const beforeEncrypted = calls.length;
+    const beforeEncrypted = printTestDriver.nativePrints.length;
     await c.check(
       encryptedPanel,
       "encrypted file row has loaded",
@@ -748,15 +762,17 @@ const suite: Suite = async (c) => {
       "unlocked PDF prints without persisting password",
       "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
-    if (calls.length !== beforeEncrypted + 1)
+    if (printTestDriver.nativePrints.length !== beforeEncrypted + 1)
       throw Error("Encrypted PDF did not print exactly once");
     c.close(encryptedPanel);
     c.close(encrypted);
+    const sharedWorkers: number[] = [];
     for (const name of ["image.png", "document.docx"]) {
       const sharedPreview = await c.open(name);
       await c.click(sharedPreview, ".file-print-button");
       const sharedPanel = await waitPrintPanel();
-      const beforeShared: number = calls.length;
+      const beforeSharedCalls: number = callCount();
+      const beforeSharedNative: number = printTestDriver.nativePrints.length;
       await c.check(
         sharedPanel,
         name + " shared print ready",
@@ -768,10 +784,21 @@ const suite: Suite = async (c) => {
         name + " shared print protocol still submits",
         "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
       );
-      if (calls.length !== beforeShared + 1 || calls.at(-1)!.pdfPages < 1)
-        throw Error("Shared format print failed " + name);
+      const sharedRec = printTestDriver.nativePrints.at(-1);
+      if (
+        callCount() !== beforeSharedCalls + 1 ||
+        calls.at(-1)!.pdfPages < 1 ||
+        printTestDriver.nativePrints.length !== beforeSharedNative + 1 ||
+        sharedRec?.layoutMode !== "prebuilt" ||
+        (name === "document.docx" && !sharedRec.hasVectorFont)
+      )
+        throw Error("Shared format vector print failed " + name);
+      sharedWorkers.push(calls.at(-1)!.worker);
       c.close(sharedPanel);
       c.close(sharedPreview);
+    }
+    if (sharedWorkers[0] !== sharedWorkers[1]) {
+      throw Error("Consecutive prebuilt print jobs must reuse hidden worker window");
     }
     const resultPreview = await c.open("document.pdf");
     await c.click(resultPreview, ".pdf-print-button");
@@ -781,14 +808,14 @@ const suite: Suite = async (c) => {
       "print callback status test ready",
       "!!document.querySelector('.print-go:not(:disabled)')",
     );
-    callbackReason = "cancelled";
+    printTestDriver.nextOutcome = { ok: false, cancelled: true, error: "cancelled" };
     await c.click(resultPanel, ".print-go");
     await c.check(
       resultPanel,
       "driver cancellation has distinct neutral status",
       "document.querySelector('.print-status.cancelled')?.textContent==='用户已取消'",
     );
-    callbackReason = "Driver port unavailable";
+    printTestDriver.nextOutcome = { ok: false, error: "Driver port unavailable" };
     await c.click(resultPanel, ".print-go");
     await c.check(
       resultPanel,
