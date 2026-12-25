@@ -274,9 +274,9 @@ export function applyPageOrder(
   if (order === "reverse") return [...pages].reverse();
   return pages;
 }
-/** Content area uses ~10mm margin on each side (20mm total). */
+/** PDF pages already carry their own margins; native printing bounds to hardware printable area. */
 export function contentBoxMm(paper: { width: number; height: number }) {
-  return { width: paper.width - 20, height: paper.height - 20 };
+  return { width: paper.width, height: paper.height };
 }
 export function printScaleFactor(
   originalPt: { width: number; height: number },

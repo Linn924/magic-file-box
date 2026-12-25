@@ -507,8 +507,8 @@ html[data-theme="dark"] .paper-hint.warn {
 }
 
 .paper-sheet canvas {
-  max-width: 92%;
-  max-height: 92%;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
 }
 

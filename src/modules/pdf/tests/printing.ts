@@ -277,7 +277,7 @@ const suite: Suite = async (c) => {
       "system dialog fallback submits through wc.print",
       "document.querySelector('.print-status')?.textContent.includes('已提交到系统队列')",
     );
-    const expectedA5Fit300 = (190 * 300) / (25.4 * 500);
+    const expectedA5Fit300 = (210 * 300) / (25.4 * 500);
     if (
       nativeCount() !== nativeBeforeDialog ||
       dialogCount() !== 1 ||

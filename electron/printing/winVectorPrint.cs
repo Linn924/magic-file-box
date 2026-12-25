@@ -106,6 +106,29 @@ namespace MagicFileBox.Printing
         [DllImport("gdi32.dll")]
         public static extern int SetMapMode(IntPtr hdc, int iMode);
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("gdi32.dll")]
+        public static extern bool SetViewportOrgEx(
+            IntPtr hdc,
+            int x,
+            int y,
+            out POINT lpPoint
+        );
+
+        [DllImport("gdi32.dll")]
+        public static extern bool SetWindowOrgEx(
+            IntPtr hdc,
+            int x,
+            int y,
+            out POINT lpPoint
+        );
+
         [DllImport("gdi32.dll")]
         public static extern int IntersectClipRect(
             IntPtr hdc,
@@ -247,8 +270,8 @@ namespace MagicFileBox.Printing
             int offX = Math.Max(0, NativeMethods.GetDeviceCaps(hdc, NativeMethods.PHYSICALOFFSETX));
             int offY = Math.Max(0, NativeMethods.GetDeviceCaps(hdc, NativeMethods.PHYSICALOFFSETY));
 
-            if (physW <= 0) physW = horz + offX;
-            if (physH <= 0) physH = vert + offY;
+            if (physW <= 0) physW = horz + 2 * offX;
+            if (physH <= 0) physH = vert + 2 * offY;
 
             return new DeviceCapsMetrics
             {
@@ -645,9 +668,46 @@ namespace MagicFileBox.Printing
                 return 1;
             }
 
-            var actualRect = PrintLayoutMath.ComputePageLayout(caps, 595.28, 841.89, "source", "actual", 10.0);
-            // At 600 DPI, 841.89 pt = 7015.75 px; clip height = 128mm * 600 / 25.4 = 3024 px.
-            if (actualRect.DrawH < 6900 || actualRect.ClipBottom - actualRect.ClipTop >= caps.VertRes)
+            // Verify A4 600 DPI source fit layout math with 0mm forced margin
+            var a4Caps = new DeviceCapsMetrics
+            {
+                DpiX = 600,
+                DpiY = 600,
+                PhysicalWidth = 4961,
+                PhysicalHeight = 7016,
+                PhysicalOffsetX = 97,
+                PhysicalOffsetY = 97,
+                HorzRes = 4767,
+                VertRes = 6822,
+            };
+            var a4FitRect = PrintLayoutMath.ComputePageLayout(a4Caps, 595.28, 841.89, "source", "fit", 0.0);
+            if (
+                a4FitRect.ClipLeft != 0 ||
+                a4FitRect.ClipTop != 0 ||
+                a4FitRect.ClipRight != 4767 ||
+                a4FitRect.ClipBottom != 6822 ||
+                a4FitRect.DrawW != 4767 ||
+                Math.Abs((a4FitRect.DrawX + a4FitRect.DrawW / 2.0) - 4767 / 2.0) > 1.0
+            )
+            {
+                WriteJson(new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "error", "A4 source fit layout math mismatch" },
+                });
+                return 1;
+            }
+
+            var actualRect = PrintLayoutMath.ComputePageLayout(caps, 595.28, 841.89, "source", "actual", 0.0);
+            // At 600 DPI, 841.89 pt = 7015.75 px; clip covers printable area cleanly and horizontally centered.
+            if (
+                actualRect.DrawH < 6900 ||
+                actualRect.ClipLeft != 0 ||
+                actualRect.ClipTop != 0 ||
+                actualRect.ClipRight != caps.HorzRes ||
+                actualRect.ClipBottom != caps.VertRes ||
+                Math.Abs((actualRect.DrawX + actualRect.DrawW / 2.0) - caps.HorzRes / 2.0) > 1.0
+            )
             {
                 WriteJson(new Dictionary<string, object>
                 {
@@ -682,7 +742,7 @@ namespace MagicFileBox.Printing
             string documentName = GetString(input, "documentName", "Document");
             string layoutMode = GetString(input, "layoutMode", "source");
             string scaleMode = GetString(input, "scale", "fit");
-            double marginMm = GetDouble(input, "marginMm", 10.0);
+            double marginMm = GetDouble(input, "marginMm", 0.0);
             string paperName = GetString(input, "paper", "A4");
             int paperKind = GetInt(input, "paperKind", 9);
             int widthHundredths = GetInt(input, "widthHundredthsInch", 827);
@@ -782,9 +842,11 @@ namespace MagicFileBox.Printing
                         doc.PrinterSettings.Duplex = Duplex.Simplex;
                     }
 
+                    var zeroMargins = new Margins(0, 0, 0, 0);
                     doc.DefaultPageSettings.Color = color;
                     doc.DefaultPageSettings.Landscape = landscape;
                     doc.DefaultPageSettings.PaperSize = selectedPaper;
+                    doc.DefaultPageSettings.Margins = zeroMargins;
                     if (selectedSource != null)
                     {
                         doc.DefaultPageSettings.PaperSource = selectedSource;
@@ -800,6 +862,7 @@ namespace MagicFileBox.Printing
                         {
                             e.PageSettings.PaperSource = selectedSource;
                         }
+                        e.PageSettings.Margins = zeroMargins;
                         e.PageSettings.Landscape = landscape;
                         e.PageSettings.Color = color;
                     };
@@ -825,6 +888,9 @@ namespace MagicFileBox.Printing
                                 try
                                 {
                                     NativeMethods.SetMapMode(hdc, NativeMethods.MM_TEXT);
+                                    NativeMethods.POINT prevOrg;
+                                    NativeMethods.SetViewportOrgEx(hdc, 0, 0, out prevOrg);
+                                    NativeMethods.SetWindowOrgEx(hdc, 0, 0, out prevOrg);
                                     NativeMethods.IntersectClipRect(hdc, rect.ClipLeft, rect.ClipTop, rect.ClipRight, rect.ClipBottom);
                                     int ok = NativeMethods.FPDF_RenderPage(
                                         hdc,

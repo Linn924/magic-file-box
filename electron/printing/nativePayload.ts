@@ -51,7 +51,7 @@ export function buildNativeWinPrintPayload(
     pdfFile: input.pdfFile,
     layoutMode: input.layoutMode,
     scale: options.scale ?? "fit",
-    marginMm: input.marginMm ?? (input.layoutMode === "source" ? 10 : 0),
+    marginMm: input.marginMm ?? 0,
     pages: [...input.pages],
     paper: options.paper,
     paperKind: STANDARD_PAPER_DMPAPER[options.paper],

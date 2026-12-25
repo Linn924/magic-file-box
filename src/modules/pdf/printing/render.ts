@@ -31,7 +31,7 @@ export function createPdfPrintRenderer(context: PrintRenderContext): PrintRender
     if (!selected.length) throw Error("按当前页码范围与页序没有可打印的页。");
     const paper = paperSize(job.options);
     const style = document.createElement("style");
-    style.textContent = sheetStyle(paper) + `.print-sheet canvas{flex:none;max-width:none;max-height:none}`;
+    style.textContent = sheetStyle(paper) + `.print-sheet{padding:0}.print-sheet canvas{flex:none;max-width:none;max-height:none}`;
     context.host.append(style);
     let pixels = 0;
     const plans: Array<{ index: number; raster:ReturnType<typeof pdfRasterPlan> }> = [];

@@ -170,7 +170,7 @@ assert.equal(payload.trayId, 258);
 assert.equal(payload.trayName, "纸盒 2");
 assert.equal(payload.landscape, true);
 assert.equal(payload.layoutMode, "source");
-assert.equal(payload.marginMm, 10);
+assert.equal(payload.marginMm, 0);
 assert.equal(payload.scale, "fit");
 assert.deepEqual(payload.pages, [1, 2]);
 assert.equal(payload.widthHundredthsInch, 583);

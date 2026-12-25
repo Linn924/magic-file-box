@@ -148,10 +148,14 @@ assert.ok(product.build.nsis.artifactName.startsWith(INSTALLER_PREFIX+'-Setup-')
 assert.ok(associations.includes('Applications\\'+EXECUTABLE_NAME));
 const crop=pdfRasterPlan({width:595,height:842},{width:148,height:210},'actual',150);
 assert.equal(crop.scale,150/72);
-assert.ok(crop.widthMm<=128&&crop.heightMm<=190);
+assert.ok(crop.widthMm<=148&&crop.heightMm<=210);
 assert.ok(crop.transform[4]<0&&crop.transform[5]<0);
 const enormous=pdfRasterPlan({width:595,height:1e9},{width:210,height:297},'actual',150);
-assert.ok(enormous.width*enormous.height<2_000_000,'huge original pages must rasterize only the printable crop');
+assert.ok(
+  enormous.width * enormous.height <=
+    Math.ceil((210 * 150) / 25.4) * Math.ceil((297 * 150) / 25.4),
+  'huge original pages must rasterize only the printable crop',
+);
 console.log('PASS actual-size PDF crop preserves scale with bounded print raster');
 for (const ext of extensions)
   assert.ok(

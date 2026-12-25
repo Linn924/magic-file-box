@@ -6,9 +6,43 @@ import {printTestDriver} from '../printTestDriver';
 const suite:Suite=async c=>{
   printTestDriver.reset();
   const submissions:Array<{paper:string;paperKind:number;pages:number;width:number;height:number;jobDir:string}>=[];
+  type DocxPrintGeometry = {
+    hasWrapper: boolean;
+    paddingLeft: number;
+    paddingTop: number;
+    hostWidth: number;
+    pages: Array<{ leftOffset: number; rightOffset: number; width: number; height: number }>;
+  };
+  let docxGeometry: DocxPrintGeometry | undefined;
   const intercept=(_event:Electron.Event,wc:WebContents)=>{
     wc.getPrintersAsync=async()=>[{name:'nonpdf-test-printer',displayName:'模拟打印出口',isDefault:true,status:0,description:'test',options:{}}];
     wc.print=(_options,callback)=>{callback?.(false,'Unexpected system dialog in silent test');};
+    const originalPrintToPDF = wc.printToPDF.bind(wc);
+    wc.printToPDF = (async (pdfOptions: Electron.PrintToPDFOptions) => {
+      const info = await wc.executeJavaScript(`(() => {
+        const host = document.querySelector('.print-sheet.word-host');
+        if (!host) return null;
+        const cs = getComputedStyle(host);
+        const hr = host.getBoundingClientRect();
+        return {
+          hasWrapper: !!host.querySelector('.docx-wrapper'),
+          paddingLeft: parseFloat(cs.paddingLeft) || 0,
+          paddingTop: parseFloat(cs.paddingTop) || 0,
+          hostWidth: hr.width,
+          pages: [...host.querySelectorAll('section.docx')].map(p => {
+            const r = p.getBoundingClientRect();
+            return {
+              leftOffset: r.left - hr.left,
+              rightOffset: hr.right - r.right,
+              width: r.width,
+              height: r.height,
+            };
+          }),
+        };
+      })()`) as DocxPrintGeometry | null;
+      if (info) docxGeometry = info;
+      return await originalPrintToPDF(pdfOptions);
+    }) as typeof wc.printToPDF;
   };
   async function waitPrintPanel() {
     for(let i=0; i<100; i++){
@@ -42,7 +76,20 @@ const suite:Suite=async c=>{
       assert.equal(rec.payload.landscape,paper==='A5');
       assert.equal(result.paperKind,paper==='A5'?11:9);
       assert.equal(rec.payload.trayId,paper==='A5'?258:259);
-      if(name==='document.docx')assert.equal(rec.hasVectorFont,true,'DOCX print PDF must preserve vector fonts');
+      if(name==='document.docx'){
+        assert.equal(rec.hasVectorFont,true,'DOCX print PDF must preserve vector fonts');
+        assert.ok(docxGeometry,'DOCX geometry must be captured before printToPDF');
+        assert.equal(docxGeometry.hasWrapper,false,'DOCX print must not render .docx-wrapper padding');
+        assert.equal(docxGeometry.paddingLeft,0);
+        assert.equal(docxGeometry.paddingTop,0);
+        assert.ok(docxGeometry.pages.length>=1);
+        for(const p of docxGeometry.pages){
+          assert.ok(
+            Math.abs(p.leftOffset-p.rightOffset)<=2&&p.leftOffset>=-1&&p.rightOffset>=-1,
+            `DOCX page shifted horizontally: ${JSON.stringify({hostWidth:docxGeometry.hostWidth,p})}`,
+          );
+        }
+      }
       const ratio=paper==='A5'?210/148:210/297;
       assert.ok(Math.abs(result.width/result.height-ratio)<0.03,`unexpected ${paper} vector PDF ratio ${result.width}x${result.height}`);
       if(result.jobDir)assert.equal(existsSync(result.jobDir),false,'native print temp folder must be deleted');
