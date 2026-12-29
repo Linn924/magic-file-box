@@ -41,6 +41,7 @@ const slideHeight = ref(540);
 
 let renderer: SlidesRenderer | undefined,
   resizeObserver: ResizeObserver | undefined,
+  thumbResizeObserver: ResizeObserver | undefined,
   intersectObserver: IntersectionObserver | undefined,
   thumbObserver: IntersectionObserver | undefined,
   metaPromise: Promise<SlideMeta[]> | undefined,
@@ -141,7 +142,7 @@ function cloneThumbContent(index: number) {
   const thumbHost = thumbHosts.get(index);
   if (!sourceBody || !thumbHost || !thumbHost.isConnected) return;
 
-  const boxWidth = thumbHost.clientWidth || 164;
+  const boxWidth = thumbHost.getBoundingClientRect().width || thumbHost.clientWidth || 164;
   const scale = boxWidth / Math.max(1, renderer.width);
   const thumbRoot = thumbHost.shadowRoot ?? thumbHost.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -230,8 +231,21 @@ function setupIntersectObserver() {
   for (const el of pageElements) intersectObserver.observe(el);
 }
 
+function updateThumbScales() {
+  if (!renderer || disposed || !showNav.value) return;
+  for (const idx of renderedThumbs) {
+    const thumbHost = thumbHosts.get(idx);
+    const wrap = thumbHost?.shadowRoot?.querySelector<HTMLElement>(".thumb-wrap");
+    if (!thumbHost || !wrap) continue;
+    const boxWidth = thumbHost.getBoundingClientRect().width || thumbHost.clientWidth || 164;
+    const scale = boxWidth / Math.max(1, renderer.width);
+    wrap.style.transform = `scale(${scale})`;
+  }
+}
+
 function setupThumbObserver() {
   thumbObserver?.disconnect();
+  thumbResizeObserver?.disconnect();
   if (!showNav.value || !sidebar.value) return;
   thumbObserver = new IntersectionObserver(
     (entries) => {
@@ -246,6 +260,8 @@ function setupThumbObserver() {
     { root: sidebar.value, rootMargin: "240px" },
   );
   for (const el of thumbHosts.values()) thumbObserver.observe(el);
+  thumbResizeObserver = createSafeResizeObserver(updateThumbScales);
+  thumbResizeObserver.observe(sidebar.value);
 }
 
 function setThumbHost(index: number, el: unknown) {
@@ -296,6 +312,8 @@ async function toggleNav() {
   } else {
     thumbObserver?.disconnect();
     thumbObserver = undefined;
+    thumbResizeObserver?.disconnect();
+    thumbResizeObserver = undefined;
   }
 }
 
@@ -469,6 +487,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeyDown);
   intersectObserver?.disconnect();
   thumbObserver?.disconnect();
+  thumbResizeObserver?.disconnect();
   resizeObserver?.disconnect();
   renderer?.dispose();
   pageElements = [];
@@ -482,10 +501,12 @@ onBeforeUnmount(() => {
 <template>
   <section ref="pane" class="presentation-pane">
     <Teleport :to="`[data-file-id='${file.id}'] .module-tools`" defer>
-      <span class="ppt-tools filebar-inline"><span class="preview-tool-group">
-        <ToolButton class="ppt-nav-toggle" icon="navigation" title="显示 / 隐藏幻灯片缩略图" :pressed="showNav" :disabled="!count" @click="toggleNav" />
-        <ToolButton class="ppt-search-toggle" icon="search" title="查找幻灯片内容（Ctrl+F）" :pressed="showSearch" :disabled="!count" :aria-expanded="showSearch" aria-haspopup="dialog" @click="showSearch = !showSearch" />
-      </span></span>
+      <span class="ppt-tools filebar-inline">
+        <span class="preview-tool-group" data-ppt-group="reading">
+          <ToolButton class="ppt-nav-toggle" icon="navigation" title="显示 / 隐藏幻灯片缩略图" :pressed="showNav" :disabled="!count" @click="toggleNav" />
+          <ToolButton class="ppt-search-toggle" icon="search" title="查找幻灯片内容（Ctrl+F）" :pressed="showSearch" :disabled="!count" :aria-expanded="showSearch" aria-haspopup="dialog" @click="showSearch = !showSearch" />
+        </span>
+      </span>
     </Teleport>
     <PreviewPanel
       v-model:open="showSearch"

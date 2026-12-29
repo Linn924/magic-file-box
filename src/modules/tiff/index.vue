@@ -247,16 +247,14 @@ onBeforeUnmount(() => {
       <span v-if="pageSummary" class="tiff-page-summary">{{ pageSummary }}</span>
     </Teleport>
 
-    <Teleport :to="`[data-file-id='${file.id}'] .module-tools`" defer>
-      <span class="tiff-tools filebar-inline"><span class="preview-tool-group">
-        <ToolButton
-          class="tiff-rotate"
-          icon="rotate"
-          :title="'旋转（当前 ' + rotate + '°）'"
-          :disabled="!count"
-          @click="cycleRotate"
-        />
-      </span></span>
+    <Teleport :to="`[data-file-id='${file.id}'] .fit-tools`" defer>
+      <ToolButton
+        class="tiff-rotate"
+        icon="rotate"
+        :title="'旋转（当前 ' + rotate + '°）'"
+        :disabled="!count"
+        @click="cycleRotate"
+      />
     </Teleport>
 
     <div ref="viewport" class="tiff-scroll" @scroll.passive="sync">

@@ -321,26 +321,31 @@ onBeforeUnmount(() => {
       <span v-if="count" class="ofd-page-summary">共 {{ count }} 页</span>
     </Teleport>
 
+    <Teleport :to="`[data-file-id='${file.id}'] .fit-tools`" defer>
+      <ToolButton
+        class="ofd-rotate"
+        icon="rotate"
+        :title="'旋转（当前 ' + rotate + '°）'"
+        :disabled="!count"
+        @click="cycleRotate"
+      />
+    </Teleport>
+
     <Teleport :to="`[data-file-id='${file.id}'] .module-tools`" defer>
-      <span class="ofd-tools filebar-inline"><span class="preview-tool-group">
-        <ToolButton
-          class="ofd-rotate"
-          icon="rotate"
-          :title="'旋转（当前 ' + rotate + '°）'"
-          :disabled="!count"
-          @click="cycleRotate"
-        />
-        <ToolButton
-          class="ofd-search-toggle"
-          icon="search"
-          title="查找 OFD 文字（Ctrl+F）"
-          :pressed="showSearch"
-          :disabled="!count"
-          :aria-expanded="showSearch"
-          aria-haspopup="dialog"
-          @click="showSearch = !showSearch"
-        />
-      </span></span>
+      <span class="ofd-tools filebar-inline">
+        <span class="preview-tool-group" data-ofd-group="query">
+          <ToolButton
+            class="ofd-search-toggle"
+            icon="search"
+            title="查找 OFD 文字（Ctrl+F）"
+            :pressed="showSearch"
+            :disabled="!count"
+            :aria-expanded="showSearch"
+            aria-haspopup="dialog"
+            @click="showSearch = !showSearch"
+          />
+        </span>
+      </span>
     </Teleport>
 
     <PreviewPanel

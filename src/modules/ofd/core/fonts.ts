@@ -44,8 +44,23 @@ export function sanitizeOfdSvg(svgMarkup: string): SVGSVGElement | null {
   const clean = DOMPurify.sanitize(svgMarkup, {
     USE_PROFILES: { svg: true, svgFilters: true },
     ADD_ATTR: ["xml:space"],
-    ALLOWED_URI_REGEXP: /^data:image\//i,
+    FORBID_TAGS: ["script", "foreignObject", "a", "animate", "animateTransform", "set"],
+    FORBID_ATTR: ["onload", "onclick", "onerror", "onmouseover"],
     RETURN_DOM_FRAGMENT: true,
   });
-  return clean.querySelector("svg");
+  const svg = clean.querySelector("svg");
+  if (!svg) return null;
+  for (const el of svg.querySelectorAll("*")) {
+    for (const item of Array.from(el.attributes)) {
+      if (
+        (item.name === "href" || item.name === "xlink:href") &&
+        !/^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,/i.test(item.value.trim())
+      ) {
+        el.removeAttribute(item.name);
+      } else if (item.name === "style" && /url\s*\(/i.test(item.value)) {
+        el.removeAttribute(item.name);
+      }
+    }
+  }
+  return svg;
 }

@@ -81,8 +81,8 @@ const suite: Suite = async (c) => {
       await c.click(pptWin, '.ppt-nav-toggle');
       await c.check(
         pptWin,
-        'PPT thumbnail sidebar lists slides',
-        "document.querySelectorAll('.ppt-thumb-item').length >= 2",
+        'PPT thumbnail sidebar lists slides without height collapse or overlap',
+        "(()=>{const items=[...document.querySelectorAll('.ppt-thumb-item')];if(items.length<2)return false;const r0=items[0].getBoundingClientRect(),r1=items[1].getBoundingClientRect();return r0.height>=60&&r1.height>=60&&r0.bottom<=r1.top+1&&items.every(it=>{const ir=it.getBoundingClientRect(),fr=it.querySelector('.ppt-thumb-frame')?.getBoundingClientRect();return fr&&fr.height>=50&&fr.bottom<=ir.bottom+1&&fr.right<=ir.right+1;});})()",
       );
       await c.evaluate(pptWin, "document.querySelectorAll('.ppt-thumb-item')[1]?.click()");
       await c.check(

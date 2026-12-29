@@ -362,17 +362,17 @@ async function loaded() {
     <!-- Plan B: action strip -->
     <div class="filebar actbar" role="toolbar" aria-label="文件预览工具">
       <span v-if="!error" class="preview-tool-group" data-preview-group="view"><ZoomControl v-model="zoom" /></span>
-      <span v-if="!error && module?.pageFit && (!file.source || ['pdf','image'].includes(file.source.kind))" class="preview-tool-group" data-preview-group="fit"><FitControl v-model="fitMode" @update:model-value="zoom = 100" /></span>
+      <span v-if="!error && module?.pageFit && (!file.source || ['pdf','image'].includes(file.source.kind))" class="preview-tool-group" data-preview-group="fit"><FitControl v-model="fitMode" @update:model-value="zoom = 100" /><span class="fit-tools" :data-fit-tools-for="file.id"></span></span>
       <span class="module-tools" :data-tools-for="file.id"></span>
-      <span v-if="module?.toolbar && !error && (!file.source || file.source.kind === 'pdf') && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
-        :is="module.toolbar"
-        :file="file"
-      /></span>
+      <span class="flex-sp"></span>
       <span v-if="sibling.total > 1" class="preview-tool-group" data-preview-group="sibling">
         <ToolButton class="sibling-prev-button" icon="prev" :title="sibling.prevName ? `上一个文件（Alt+←）：${sibling.prevName}` : '已是目录中第一个文件'" :disabled="!sibling.hasPrev || steppingSibling" @click="stepSibling(-1)" />
         <ToolButton class="sibling-next-button" icon="next" :title="sibling.nextName ? `下一个文件（Alt+→）：${sibling.nextName}` : '已是目录中最后一个文件'" :disabled="!sibling.hasNext || steppingSibling" @click="stepSibling(1)" />
       </span>
-      <span class="flex-sp"></span>
+      <span v-if="module?.toolbar && !error && (!file.source || file.source.kind === 'pdf') && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
+        :is="module.toolbar"
+        :file="file"
+      /></span>
       <ToolButton class="immersive-toggle" icon="fullscreen" :title="immersive ? '退出全屏（Esc）' : '沉浸阅读（F11）'" :pressed="immersive" @click="toggleFullscreen" />
     </div>
     <div class="floating-tools"></div>

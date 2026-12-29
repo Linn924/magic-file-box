@@ -39,8 +39,13 @@ const suite: Suite = async (c) => {
     try {
       await c.check(
         win,
-        "OFD vector pages render and page navigation shows 2 pages",
-        "document.querySelector('.preview-body')?.dataset.loadPhase === 'ready' && document.querySelectorAll('.ofd-page').length === 2 && document.querySelector('.ofd-page svg text')?.textContent.includes('OFD-PAGE-1-INVOICE') && document.querySelector('.page-nav input')?.max === '2'",
+        "OFD vector pages preserve viewBox, paths, transforms and render text below top margin",
+        "(() => { const phase = document.querySelector('.preview-body')?.dataset.loadPhase; const pages = document.querySelectorAll('.ofd-page'); const svg = pages[0]?.querySelector('svg'); const path = svg?.querySelector('path'); const txt = svg?.querySelector('text'); if (phase !== 'ready' || pages.length !== 2 || !svg || !path || !txt) return false; return svg.getAttribute('viewBox') === '0 0 210 140' && !!path.getAttribute('d')?.includes('L 190 0') && (path.getAttribute('stroke') || '').includes('rgb(180') && !!svg.querySelector('g[transform]') && txt.textContent?.includes('OFD-PAGE-1-INVOICE') && txt.getBoundingClientRect().top > svg.getBoundingClientRect().top + 5 && document.querySelector('.page-nav input')?.max === '2'; })()",
+      );
+      await c.check(
+        win,
+        "OFD toolbar merges rotate into fit group, groups search left, and places print right",
+        "(() => { const bar = document.querySelector('.actbar'); const v = bar?.querySelector('[data-preview-group=view]'); const f = bar?.querySelector('[data-preview-group=fit]'); const q = bar?.querySelector('[data-ofd-group=query]'); const sp = bar?.querySelector('.flex-sp'); const o = bar?.querySelector('[data-preview-group=output]'); if (!v || !f || !q || !sp || !o) return false; const lw = (el) => parseFloat(getComputedStyle(el).borderLeftWidth); const rw = (el) => parseFloat(getComputedStyle(el).borderRightWidth); return lw(v) === 0 && rw(v) === 0 && lw(f) > 0.5 && lw(f) <= 1.5 && rw(f) === 0 && !!f.querySelector('.ofd-rotate') && lw(q) > 0.5 && lw(q) <= 1.5 && rw(q) === 0 && !!q.querySelector('.ofd-search-toggle') && (sp.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && lw(o) === 0 && rw(o) === 0 && !!bar.lastElementChild?.querySelector('.immersive-toggle'); })()",
       );
 
       await c.click(win, ".ofd-search-toggle");

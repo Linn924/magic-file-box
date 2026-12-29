@@ -38,8 +38,14 @@
 .ppt-thumb-item {
   display: flex;
   align-items: flex-start;
+  justify-content: flex-start;
+  flex-shrink: 0;
   gap: 8px;
   width: 100%;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 6px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -47,6 +53,7 @@
   color: var(--text);
   cursor: pointer;
   outline: none;
+  overflow: hidden;
   text-align: left;
 }
 .ppt-thumb-item:hover,
@@ -77,6 +84,7 @@
   font-weight: 600;
 }
 .ppt-thumb-frame {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: block;
@@ -86,6 +94,8 @@
   box-shadow: 0 1px 6px rgb(0 0 0 / 12%);
 }
 .ppt-thumb-stage {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

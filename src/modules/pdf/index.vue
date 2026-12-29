@@ -353,32 +353,34 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="pdf-pane" aria-label="PDF 预览">
+    <Teleport :to="`[data-file-id='${props.file.id}'] .fit-tools`" defer>
+      <ToolButton class="pdf-rotate" icon="rotate" :title="'旋转（当前 '+rotate+'°）'" @click="cycleRotate" />
+    </Teleport>
     <Teleport
       :to="`[data-file-id='${props.file.id}'] .module-tools`"
       defer
     >
       <span class="pdf-inline-tools" data-pdf-toolbar>
-        <span class="preview-tool-group" data-pdf-group="navigation"><ToolButton class="pdf-nav-toggle" icon="navigation" :pressed="navOpen" title="目录 / 缩略图" @click="navOpen=!navOpen" /></span>
-        <span class="preview-tool-group" data-pdf-group="query">
-        <PdfSearch
-          :target="`[data-file-id='${props.file.id}'] .floating-tools`"
-          v-model:open="searchOpen"
-          :query="search.query.value"
-          :count="search.count.value"
-          :active="search.active.value"
-          :searching="search.searching.value"
-          :error="search.error.value"
-          :notice="search.notice.value"
-          :case-sensitive="search.caseSensitive.value"
-          @update:case-sensitive="v=>{search.caseSensitive.value=v;void runSearch()}"
-          @update:query="(v) => (search.query.value = v)"
-          @search="runSearch"
-          @next="search.next()"
-          @prev="search.prev()"
-          @clear="search.clear()"
-        />
+        <span class="preview-tool-group" data-pdf-group="reading">
+          <ToolButton class="pdf-nav-toggle" icon="navigation" :pressed="navOpen" title="目录 / 缩略图" @click="navOpen=!navOpen" />
+          <PdfSearch
+            :target="`[data-file-id='${props.file.id}'] .floating-tools`"
+            v-model:open="searchOpen"
+            :query="search.query.value"
+            :count="search.count.value"
+            :active="search.active.value"
+            :searching="search.searching.value"
+            :error="search.error.value"
+            :notice="search.notice.value"
+            :case-sensitive="search.caseSensitive.value"
+            @update:case-sensitive="v=>{search.caseSensitive.value=v;void runSearch()}"
+            @update:query="(v) => (search.query.value = v)"
+            @search="runSearch"
+            @next="search.next()"
+            @prev="search.prev()"
+            @clear="search.clear()"
+          />
         </span>
-        <span class="preview-tool-group" data-pdf-group="view"><ToolButton class="pdf-rotate" icon="rotate" :title="'临时旋转（当前 '+rotate+'°）'" @click="cycleRotate" /></span>
       </span>
     </Teleport>
     <form

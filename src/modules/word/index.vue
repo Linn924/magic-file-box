@@ -21,10 +21,12 @@ const {available, showSearch, query, searchInput, showOutline, headings, activeH
 <template>
   <section ref="pane" class="document-pane">
     <Teleport v-if="file.ext==='docx'" :to="`[data-file-id='${file.id}'] .module-tools`" defer>
-      <span class="word-tools filebar-inline"><span class="preview-tool-group">
-        <ToolButton class="word-outline-toggle" icon="navigation" title="显示 / 隐藏 DOCX 标题目录" :pressed="showOutline" :disabled="!available" @click="toggleOutline"/>
-        <ToolButton class="word-search-toggle" icon="search" title="查找 DOCX 内容（Ctrl+F）" :pressed="showSearch" :disabled="!available" :aria-expanded="showSearch" aria-haspopup="dialog" @click="showSearch=!showSearch"/>
-      </span></span>
+      <span class="word-tools filebar-inline">
+        <span class="preview-tool-group" data-word-group="reading">
+          <ToolButton class="word-outline-toggle" icon="navigation" title="显示 / 隐藏 DOCX 标题目录" :pressed="showOutline" :disabled="!available" @click="toggleOutline"/>
+          <ToolButton class="word-search-toggle" icon="search" title="查找 DOCX 内容（Ctrl+F）" :pressed="showSearch" :disabled="!available" :aria-expanded="showSearch" aria-haspopup="dialog" @click="showSearch=!showSearch"/>
+        </span>
+      </span>
     </Teleport>
     <PreviewPanel v-if="file.ext==='docx'" v-model:open="showSearch" title="查找 DOCX 内容" :target="`[data-file-id='${file.id}'] .floating-tools`" trigger=".word-search-toggle" close-label="关闭 DOCX 搜索">
       <div class="word-search-bar" role="search">

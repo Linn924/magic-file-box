@@ -7,7 +7,14 @@
 .tool-button-wrap{display:inline-flex;align-items:center;flex-shrink:0}
 .tool-icon-button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;min-width:28px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--text);cursor:pointer}
 .tool-icon-button:hover:not(:disabled){background:var(--hover-bg);border-color:var(--hover-border)}.tool-icon-button:focus,.tool-icon-button:focus-visible{outline:none}.tool-icon-button[aria-pressed=true]{background:var(--active-bg);border-color:var(--active-border);color:var(--accent)}.tool-icon-button[aria-pressed=true]:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 24%,var(--panel))}.tool-icon-button:disabled{opacity:.4;cursor:default}
-.preview-tool-group{display:inline-flex;align-items:center;gap:2px;padding-right:6px;margin-right:2px;border-right:1px solid var(--line);flex-shrink:0}.preview-tool-group:last-child{border:0;padding-right:0;margin-right:0}
+.preview-tool-group{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
+.filebar.actbar .fit-tools{display:inline-flex;align-items:center;gap:2px}
+.filebar.actbar .fit-tools:empty{display:none}
+.filebar.actbar .filebar-inline,.filebar.actbar .pdf-inline-tools{display:inline-flex;align-items:center;gap:4px}
+.filebar.actbar .preview-tool-group{padding-left:6px;margin-left:2px;border-left:1px solid var(--line)}
+.filebar.actbar>.preview-tool-group:first-child,.filebar.actbar>.module-tools:empty:first-child+.preview-tool-group{padding-left:0;margin-left:0;border-left:0}
+.filebar.actbar>[data-preview-group=sibling]{padding-left:0;margin-left:0;border-left:0;padding-right:6px;margin-right:2px;border-right:1px solid var(--line)}
+.filebar.actbar>[data-preview-group=output]{padding-left:0;margin-left:0;border-left:0;margin-right:-2px}
 .floating-tools{position:absolute;inset:0;pointer-events:none;z-index:80;overflow:hidden}
 .preview-floating-panel{position:absolute;pointer-events:auto;width:min(360px,calc(100% - 16px));min-width:280px;max-width:calc(100% - 16px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);box-shadow:0 5px 22px #0003;overflow:hidden}
 .preview-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line);background:var(--well);cursor:move;touch-action:none;flex-shrink:0;font-size:12px;user-select:none}.preview-panel-head strong{font-weight:600}
