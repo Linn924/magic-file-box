@@ -38,6 +38,7 @@ const showSplitControls = computed(() => {
   const role = props.splitRole ?? 'none';
   return role === 'none' || role === 'secondary';
 });
+const isSplitPrimary = computed(() => props.splitRole === 'primary');
 const appSettings = inject(appSettingsKey, ref({ ...defaults }));
 const saveSettings = inject(saveSettingsKey, async () => {});
 const openLanguageMapping = inject(openLanguageMappingKey, () => {});
@@ -374,11 +375,11 @@ async function loaded() {
       <span v-if="!error && module?.pageFit && (!file.source || ['pdf','image'].includes(file.source.kind))" class="preview-tool-group" data-preview-group="fit"><FitControl v-model="fitMode" @update:model-value="zoom = 100" /><span class="fit-tools" :data-fit-tools-for="file.id"></span></span>
       <span class="module-tools" :data-tools-for="file.id"></span>
       <span class="flex-sp"></span>
-      <span v-if="sibling.total > 1" class="preview-tool-group" data-preview-group="sibling">
+      <span v-if="!isSplitPrimary && sibling.total > 1" class="preview-tool-group" data-preview-group="sibling">
         <ToolButton class="sibling-prev-button" icon="prev" :title="sibling.prevName ? `上一个文件（Alt+←）：${sibling.prevName}` : '已是目录中第一个文件'" :disabled="!sibling.hasPrev || steppingSibling" @click="stepSibling(-1)" />
         <ToolButton class="sibling-next-button" icon="next" :title="sibling.nextName ? `下一个文件（Alt+→）：${sibling.nextName}` : '已是目录中最后一个文件'" :disabled="!sibling.hasNext || steppingSibling" @click="stepSibling(1)" />
       </span>
-      <span v-if="module?.toolbar && !error && (!file.source || file.source.kind === 'pdf') && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
+      <span v-if="!isSplitPrimary && module?.toolbar && !error && (!file.source || file.source.kind === 'pdf') && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
         :is="module.toolbar"
         :file="file"
       /></span>
@@ -398,7 +399,7 @@ async function loaded() {
           @click="emit('toggleSplit')"
         />
       </span>
-      <ToolButton class="immersive-toggle" icon="fullscreen" :title="immersive ? '退出全屏（Esc）' : '沉浸阅读（F11）'" :pressed="immersive" @click="toggleFullscreen" />
+      <ToolButton v-if="!isSplitPrimary" class="immersive-toggle" icon="fullscreen" :title="immersive ? '退出全屏（Esc）' : '沉浸阅读（F11）'" :pressed="immersive" @click="toggleFullscreen" />
     </div>
     <div class="floating-tools"></div>
     <Teleport to="#preview-notice-target" defer><PopupTransition notice><PreviewNotices v-if="(noticeActive ?? active) && phase==='ready' && !error && notices.length" :file-name="file.name" :items="notices" @dismiss="dismissNotice"/></PopupTransition></Teleport>

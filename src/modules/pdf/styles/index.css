@@ -151,6 +151,7 @@
   color: transparent;
   position: absolute;
   white-space: pre;
+  font-kerning: none;
   transform-origin: 0% 0%;
   cursor: text;
   pointer-events: auto;
@@ -175,6 +176,8 @@
   background: var(--paper-hit-bg);
   color: transparent;
   border-radius: 2px;
+  padding: 0 1px;
+  margin: 0 -1px;
 }
 .pdf-text-layer .pdf-hit.is-active {
   background: var(--paper-hit-active-bg);

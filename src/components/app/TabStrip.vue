@@ -103,7 +103,6 @@ defineExpose<TabStripHandle>({align: alignActiveTab});
           @drop.stop.prevent="emit('dropTab', $event, file.id)"
         >
           <i class="dot" :class="{ img: ['png','jpg','jpeg','webp','gif','bmp','svg','tif','tiff'].includes(file.ext) }" aria-hidden="true"></i>
-          <span v-if="secondary && (file.id === active || file.id === secondary)" class="tab-pane-tag">{{ file.id === active ? '左' : '右' }}</span>
           <span class="tab-name">{{ file.name }}</span>
           <button
             type="button"

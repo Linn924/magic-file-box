@@ -28,8 +28,17 @@
   min-width: 240px;
 }
 
-.preview-tab.is-split-pane.is-pane-focused > .filebar.idbar {
-  box-shadow: inset 0 2px 0 var(--accent);
+.preview-tab.is-split-pane::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  transition: box-shadow 0.14s ease;
+}
+
+.preview-tab.is-split-pane.is-pane-focused::after {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .split-resizer {

@@ -183,6 +183,25 @@ function highlightActiveHit() {
   });
 }
 
+type PdfTextContent = Awaited<ReturnType<typeof pageTextContent>>;
+
+function normalizeTextContentFonts(content: PdfTextContent): PdfTextContent {
+  const mappedStyles: PdfTextContent["styles"] = {};
+  for (const [key, style] of Object.entries(content.styles)) {
+    const raw = (style.fontFamily || "").trim().toLowerCase();
+    const mapped =
+      raw === "sans-serif"
+        ? 'Arial, Helvetica, "Microsoft YaHei", sans-serif'
+        : raw === "serif"
+          ? '"Times New Roman", Times, SimSun, serif'
+          : raw === "monospace"
+            ? '"Courier New", Courier, monospace'
+            : style.fontFamily;
+    mappedStyles[key] = { ...style, fontFamily: mapped };
+  }
+  return { ...content, styles: mappedStyles };
+}
+
 async function buildTextLayer(pageEl: HTMLElement, index: number) {
   const doc = pdf.value;
   if (!doc) return;
@@ -219,7 +238,7 @@ async function buildTextLayer(pageEl: HTMLElement, index: number) {
     layer.style.setProperty("--total-scale-factor", String(viewport.scale));
 
     const textLayer = new TextLayer({
-      textContentSource: content,
+      textContentSource: normalizeTextContentFonts(content),
       container: layer,
       viewport,
     });

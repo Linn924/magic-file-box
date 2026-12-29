@@ -19,7 +19,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "clicking split-view shows two panes side by side with controls only in secondary action bar",
-      "(()=>{const stage=document.querySelector('.preview-stage');const left=document.querySelector('.preview-tab.is-split-primary');const right=document.querySelector('.preview-tab.is-split-secondary');const resizer=document.querySelector('.split-resizer');if(!stage?.classList.contains('is-split')||!left||!right||!resizer)return false;const lr=left.getBoundingClientRect(),rr=right.getBoundingClientRect();return lr.width>150&&rr.width>150&&lr.right<=rr.left+8&&left.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&right.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&!left.querySelector('.actbar [data-preview-group=layout]')&&!!right.querySelector('.actbar [data-preview-group=layout] .split-swap-button')&&!!right.querySelector('.actbar [data-preview-group=layout] .split-view-toggle');})()",
+      "(()=>{const stage=document.querySelector('.preview-stage');const left=document.querySelector('.preview-tab.is-split-primary');const right=document.querySelector('.preview-tab.is-split-secondary');const resizer=document.querySelector('.split-resizer');const peerTab=document.querySelector('.tab.split-peer');if(!stage?.classList.contains('is-split')||!left||!right||!resizer||!peerTab)return false;const lr=left.getBoundingClientRect(),rr=right.getBoundingClientRect();return lr.width>150&&rr.width>150&&lr.right<=rr.left+8&&left.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&right.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&!left.querySelector('.actbar [data-preview-group=sibling], .actbar [data-preview-group=output], .actbar [data-preview-group=layout], .actbar .immersive-toggle')&&!!right.querySelector('.actbar [data-preview-group=sibling]')&&!!right.querySelector('.actbar [data-preview-group=output]')&&!!right.querySelector('.actbar [data-preview-group=layout] .split-swap-button')&&!!right.querySelector('.actbar [data-preview-group=layout] .split-view-toggle')&&!!right.querySelector('.actbar .immersive-toggle')&&!document.querySelector('.pane-role-pill, .tab-pane-tag')&&left.classList.contains('is-pane-focused')&&!right.classList.contains('is-pane-focused')&&getComputedStyle(left,'::after').boxShadow!=='none'&&getComputedStyle(right,'::after').boxShadow==='none'&&getComputedStyle(peerTab).boxShadow==='none';})()",
     );
 
     await c.evaluate(
@@ -29,7 +29,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "clicking right pane focuses secondary split pane",
-      "document.querySelector('.preview-tab.is-split-secondary')?.classList.contains('is-pane-focused')",
+      "(()=>{const left=document.querySelector('.preview-tab.is-split-primary');const right=document.querySelector('.preview-tab.is-split-secondary');return !!left&&!!right&&right.classList.contains('is-pane-focused')&&!left.classList.contains('is-pane-focused')&&getComputedStyle(right,'::after').boxShadow!=='none'&&getComputedStyle(left,'::after').boxShadow==='none';})()",
     );
 
     await c.evaluate(
@@ -56,7 +56,7 @@ const suite: Suite = async (c) => {
     await c.check(
       win,
       "Ctrl+\\\\ exits split view cleanly while preserving all tabs",
-      "!document.querySelector('.preview-stage.is-split') && document.querySelectorAll('.tab').length === 3 && [...document.querySelectorAll('.preview-tab')].filter(el => getComputedStyle(el).display !== 'none').length === 1",
+      "!document.querySelector('.preview-stage.is-split') && !document.querySelector('.pane-role-pill, .tab-pane-tag') && document.querySelectorAll('.tab').length === 3 && [...document.querySelectorAll('.preview-tab')].filter(el => getComputedStyle(el).display !== 'none').length === 1 && !!document.querySelector('.preview-tab:not([style*=\"display: none\"]) .actbar .immersive-toggle')",
     );
     assert.equal(
       await c.evaluate(
