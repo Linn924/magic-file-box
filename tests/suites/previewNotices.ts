@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {existsSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import JSZip from 'jszip';
 import type {Suite} from '../context';
@@ -81,6 +82,88 @@ const suite:Suite=async c=>{
     await c.click(repeated,'.preview-notice-dismiss');await query('');await query('needle');
     await c.check(repeated,'dismissed repeated-search notice stays closed while counts remain complete',"!document.querySelector('.preview-notice')&&document.querySelector('.text-search-count')?.textContent.includes('700')");
   }finally{c.close(repeated);}
+  await c.pause(150);
+  const navTempDir = mkdtempSync(path.join(tmpdir(), 'mfb-sibling-refresh-'));
+  try {
+    const firstPath = path.join(navTempDir, '01_first.txt');
+    const secondPath = path.join(navTempDir, '02_second.txt');
+    const thirdPath = path.join(navTempDir, '03_third.txt');
+    const skipPath = path.join(navTempDir, '04_skip.bin');
+    writeFileSync(firstPath, 'first-v1');
+    writeFileSync(secondPath, 'second-v1');
+    writeFileSync(thirdPath, 'third-v1');
+    writeFileSync(skipPath, 'binary-skip');
+
+    const sibWin = await c.program.openPath(firstPath);
+    try {
+      await c.check(
+        sibWin,
+        'sibling navigation buttons show disabled prev and enabled next on first supported file',
+        "document.querySelector('.preview-body')?.dataset.loadPhase === 'ready' && document.querySelector('.sibling-prev-button')?.disabled === true && document.querySelector('.sibling-next-button')?.disabled === false",
+      );
+      await c.click(sibWin, '.sibling-next-button');
+      await c.check(
+        sibWin,
+        'clicking next sibling replaces active tab in place with 02_second.txt',
+        "document.querySelectorAll('.tab').length === 1 && document.querySelector('.filename strong')?.textContent === '02_second.txt' && document.querySelector('.preview-body')?.textContent.includes('second-v1')",
+      );
+      await c.evaluate(
+        sibWin,
+        "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true }))",
+      );
+      await c.check(
+        sibWin,
+        'Alt+ArrowLeft switches back to 01_first.txt in same directory',
+        "document.querySelectorAll('.tab').length === 1 && document.querySelector('.filename strong')?.textContent === '01_first.txt' && document.querySelector('.preview-body')?.textContent.includes('first-v1')",
+      );
+
+      writeFileSync(firstPath, 'first-v2-updated');
+      const bumped1 = new Date(Date.now() + 2000);
+      utimesSync(firstPath, bumped1, bumped1);
+      await c.evaluate(sibWin, "window.dispatchEvent(new Event('focus'))");
+      await c.check(
+        sibWin,
+        'external file modification triggers lower-right refresh notice on focus',
+        "document.querySelector('.preview-notice')?.textContent.includes('文件内容已在外部更新')",
+      );
+      await c.click(sibWin, '.preview-notice-actions button.primary');
+      await c.check(
+        sibWin,
+        'clicking refresh reloads disk content and clears notice',
+        "!document.querySelector('.preview-notice') && document.querySelector('.preview-body')?.textContent.includes('first-v2-updated')",
+      );
+
+      writeFileSync(firstPath, 'first-v3-ignored');
+      const bumped2 = new Date(Date.now() + 5000);
+      utimesSync(firstPath, bumped2, bumped2);
+      await c.evaluate(sibWin, "window.dispatchEvent(new Event('focus'))");
+      await c.check(
+        sibWin,
+        'subsequent external file modification notifies again',
+        "document.querySelector('.preview-notice')?.textContent.includes('文件内容已在外部更新')",
+      );
+      await c.evaluate(
+        sibWin,
+        "[...document.querySelectorAll('.preview-notice-actions button')].find(el => el.textContent?.includes('忽略本次'))?.click()",
+      );
+      await c.check(
+        sibWin,
+        'ignoring external update clears notice without modifying displayed text',
+        "!document.querySelector('.preview-notice') && document.querySelector('.preview-body')?.textContent.includes('first-v2-updated')",
+      );
+      await c.evaluate(sibWin, "window.dispatchEvent(new Event('focus'))");
+      await c.pause(120);
+      await c.check(
+        sibWin,
+        'ignored external change does not re-notify on another focus',
+        "!document.querySelector('.preview-notice')",
+      );
+    } finally {
+      c.close(sibWin);
+    }
+  } finally {
+    rmSync(navTempDir, { recursive: true, force: true });
+  }
   await c.pause(150);
   const stats=c.program.previewResourceStats();assert.equal(stats.sourceSessions,0);assert.equal(stats.sourceHandles,0);
   c.pass('preview notices: source modes, actual Excel warning, JSON/PDF limits, manual close, view stability, tab/pressure/transfer session, dark layout and update stacking verified');

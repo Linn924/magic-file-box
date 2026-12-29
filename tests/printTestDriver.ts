@@ -108,7 +108,7 @@ export function installPrintTestDriver() {
       executeWindowsPrintJob: (
         payload: NativeWinPrintPayload,
         signal?: AbortSignal,
-        secrets?: { password?: string },
+        options?: { password?: string; metadataDir?: string },
       ) => Promise<NativeWinPrintOutcome>;
       runVectorPrintSelfTest: (signal?: AbortSignal) => Promise<VectorPrintSelfTestResult>;
     };
@@ -122,7 +122,7 @@ export function installPrintTestDriver() {
   mod.winSpooler.executeWindowsPrintJob = async (
     payload: NativeWinPrintPayload,
     signal?: AbortSignal,
-    secrets?: { password?: string },
+    options?: { password?: string; metadataDir?: string },
   ) => {
     if (printTestDriver.hold) {
       await new Promise<void>((resolve) => {
@@ -136,14 +136,14 @@ export function installPrintTestDriver() {
       return { ok: false, cancelled: true, error: "cancelled" };
     }
     const artifact = readPdfArtifact(payload.pdfFile);
-    const inspected = await realInspect(payload.pdfFile, secrets?.password, signal);
+    const inspected = await realInspect(payload.pdfFile, options?.password, signal);
     if (signal?.aborted) {
       return { ok: false, cancelled: true, error: "cancelled" };
     }
     if (!inspected.ok || !inspected.pageCount) {
       throw Error(inspected.error || `PDFium failed to inspect native job PDF: ${payload.pdfFile}`);
     }
-    const jobDir = payload.pdfFile ? path.dirname(payload.pdfFile) : "";
+    const jobDir = options?.metadataDir ?? "";
     const record: RecordedNativePrint = {
       payload: { ...payload, pages: [...payload.pages] },
       jobDir,

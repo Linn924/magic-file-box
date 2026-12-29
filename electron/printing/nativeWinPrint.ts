@@ -52,6 +52,7 @@ export async function submitNativeWinPrint(params: {
   documentName: string;
   capabilities?: PrinterCapabilities;
   signal: AbortSignal;
+  sourcePdfPath?: string;
   sourcePdfBytes?: Uint8Array;
   password?: string;
   webContents?: WebContents;
@@ -61,14 +62,15 @@ export async function submitNativeWinPrint(params: {
     documentName,
     capabilities,
     signal,
+    sourcePdfPath,
     sourcePdfBytes,
     password,
     webContents,
   } = params;
   if (signal.aborted) return { status: "cancelled" };
 
-  const layoutMode = sourcePdfBytes ? "source" : "prebuilt";
-  if (!sourcePdfBytes && (!webContents || webContents.isDestroyed())) {
+  const layoutMode = sourcePdfPath || sourcePdfBytes ? "source" : "prebuilt";
+  if (!sourcePdfPath && !sourcePdfBytes && (!webContents || webContents.isDestroyed())) {
     return { status: "failed", reason: "打印窗口已关闭。" };
   }
 
@@ -80,29 +82,36 @@ export async function submitNativeWinPrint(params: {
     capabilities,
   );
 
-  let pdfBytes: Uint8Array;
-  if (sourcePdfBytes) {
-    pdfBytes = sourcePdfBytes;
-  } else {
-    const buffer = await webContents!.printToPDF({
-      preferCSSPageSize: true,
-      printBackground: true,
-      margins: { top: 0, bottom: 0, left: 0, right: 0 },
-    });
-    if (signal.aborted) return { status: "cancelled" };
-    if (webContents!.isDestroyed()) {
-      return { status: "failed", reason: "打印窗口已关闭。" };
+  let generatedPdfBytes: Uint8Array | undefined;
+  if (!sourcePdfPath) {
+    if (sourcePdfBytes) {
+      generatedPdfBytes = sourcePdfBytes;
+    } else {
+      const buffer = await webContents!.printToPDF({
+        preferCSSPageSize: true,
+        printBackground: true,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      });
+      if (signal.aborted) return { status: "cancelled" };
+      if (webContents!.isDestroyed()) {
+        return { status: "failed", reason: "打印窗口已关闭。" };
+      }
+      generatedPdfBytes = buffer;
     }
-    pdfBytes = buffer;
+    chargePdfBytes(generatedPdfBytes.byteLength);
   }
 
-  chargePdfBytes(pdfBytes.byteLength);
   installQuitCleanup();
   const jobDir = temp.create();
   activeTempDirs.add(jobDir);
   try {
-    const pdfFile = path.join(jobDir, "document.pdf");
-    writeFileSync(pdfFile, pdfBytes, { flag: "wx", mode: 0o600 });
+    let pdfFile: string;
+    if (sourcePdfPath) {
+      pdfFile = sourcePdfPath;
+    } else {
+      pdfFile = path.join(jobDir, "document.pdf");
+      writeFileSync(pdfFile, generatedPdfBytes!, { flag: "wx", mode: 0o600 });
+    }
 
     const spooler = loadWinSpooler().winSpooler;
     const inspected = await spooler.inspectPdfDocument(pdfFile, password, signal);
@@ -114,15 +123,10 @@ export async function submitNativeWinPrint(params: {
       throw Error("此 PDF 不允许打印。");
     }
     const pageCount = inspected.pageCount || 0;
-    let pages: number[];
-    if (layoutMode === "source") {
-      const ranged = selectedPages(options.range || "", pageCount);
-      pages = applyPageOrder(ranged, options.pageOrder || "forward");
-      if (!pages.length) {
-        throw Error("按当前页码范围与页序没有可打印的页。");
-      }
-    } else {
-      pages = Array.from({ length: pageCount }, (_, i) => i + 1);
+    const ranged = selectedPages(options.range || "", pageCount);
+    const pages = applyPageOrder(ranged, options.pageOrder || "forward");
+    if (!pages.length) {
+      throw Error("按当前页码范围与页序没有可打印的页。");
     }
 
     const payload = buildNativeWinPrintPayload(
@@ -134,7 +138,10 @@ export async function submitNativeWinPrint(params: {
     const outcome = await spooler.executeWindowsPrintJob(
       payload,
       signal,
-      password ? { password } : undefined,
+      {
+        ...(password ? { password } : {}),
+        metadataDir: jobDir,
+      },
     );
     if (outcome.ok) return { status: "submitted" };
     if (outcome.cancelled) return { status: "cancelled" };

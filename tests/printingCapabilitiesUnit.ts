@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import {existsSync,mkdtempSync,writeFileSync,unlinkSync,rmdirSync} from "node:fs";
+import {copyFileSync,existsSync,mkdtempSync,rmSync,writeFileSync,unlinkSync,rmdirSync} from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import {PrintTemp,chargePage,MAX_JOB_BYTES,writeJobMetadata} from "../electron/printing/printTemp";
-import { spawnSync } from "node:child_process";
 import {
   isVirtualPrinterName,
   paperSupportHint,
@@ -18,9 +17,7 @@ import {
 } from "../electron/printing/parseCapabilities";
 import { buildNativeWinPrintPayload } from "../electron/printing/nativePayload";
 import {
-  QUERY_CAPABILITIES_PS,
   resolveVectorPrintExe,
-  runPowerShellJson,
   winSpooler,
 } from "../electron/printing/winSpooler";
 
@@ -160,6 +157,7 @@ const payload = buildNativeWinPrintPayload(
     tray: "bin:258",
     copies: 2,
     duplex: "longEdge",
+    pagesPerSheet: 2,
   },
   "测试文档.pdf",
   { pdfFile: "C:\\temp\\document.pdf", layoutMode: "source", pages: [1, 2] },
@@ -171,6 +169,7 @@ assert.equal(payload.trayName, "纸盒 2");
 assert.equal(payload.landscape, true);
 assert.equal(payload.layoutMode, "source");
 assert.equal(payload.marginMm, 0);
+assert.equal(payload.pagesPerSheet, 2);
 assert.equal(payload.scale, "fit");
 assert.deepEqual(payload.pages, [1, 2]);
 assert.equal(payload.widthHundredthsInch, 583);
@@ -187,6 +186,7 @@ assert.equal(autoPayload.paperKind, 9);
 assert.equal(autoPayload.trayId, 259);
 assert.equal(autoPayload.layoutMode, "prebuilt");
 assert.equal(autoPayload.marginMm, 0);
+assert.equal(autoPayload.pagesPerSheet, 1);
 const a5 = {...printDefaults,deviceName:"Office MFP",paper:"A5" as const};
 const resolveTray = (caps:PrinterCapabilities, tray="auto") =>
   buildNativeWinPrintPayload({...a5,tray},"test.pdf",{pdfFile:"test.pdf",layoutMode:"source",pages:[1]},caps);
@@ -241,7 +241,7 @@ for (const name of [
   assert.equal(isVirtualPrinterName(name), false, `Expected physical: ${name}`);
 }
 
-// 7. Native PDFium vector helper self-test & PowerShell capability AST check (ZERO printer contact)
+// 7. Native PDFium vector & capabilities checks (ZERO PowerShell, ZERO printer contact)
 if (process.platform === "win32") {
   assert.ok(existsSync(resolveVectorPrintExe()), "win-vector-print.exe must be built");
   const selfTest = await winSpooler.runVectorPrintSelfTest();
@@ -256,46 +256,27 @@ if (process.platform === "win32") {
   assert.equal(inspected.printAllowed, true);
   assert.equal(inspected.pages?.length, 2);
 
+  const unicodeDir = mkdtempSync(path.join(os.tmpdir(), "mfb-unicode-pdf-"));
+  const unicodePdf = path.join(unicodeDir, "中文测试.pdf");
+  try {
+    copyFileSync(path.resolve("work/fixtures/document.pdf"), unicodePdf);
+    const inspectedUnicode = await winSpooler.inspectPdfDocument(unicodePdf);
+    assert.equal(inspectedUnicode.ok, true, inspectedUnicode.error);
+    assert.equal(inspectedUnicode.pageCount, 2);
+    assert.equal(inspectedUnicode.printAllowed, true);
+  } finally {
+    rmSync(unicodeDir, { recursive: true, force: true });
+  }
+
   const missingPdf = await winSpooler.inspectPdfDocument(path.resolve("work/fixtures/does-not-exist.pdf"));
   assert.equal(missingPdf.ok, false);
 
-  const check = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; $code = [Console]::In.ReadToEnd(); $errors = $null; $tokens = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($code, [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }",
-    ],
-    {
-      input: QUERY_CAPABILITIES_PS,
-      encoding: "utf8",
-      windowsHide: true,
-    },
-  );
-  assert.equal(
-    check.status,
-    0,
-    `QUERY_CAPABILITIES_PS syntax error: ${check.stderr || check.stdout}`,
-  );
-  const echoScript = `
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$ErrorActionPreference = 'Stop'
-$val = $env:MFB_TEST_NAME
-if (-not [string]::IsNullOrEmpty($val)) {
-  $out = @{ ok = $true; echo = $val }
-  Write-Output '---MFB-JSON-START---'
-  Write-Output ($out | ConvertTo-Json -Compress)
-}
-`;
-  const echo = await runPowerShellJson<{ ok: boolean; echo: string }>(
-    echoScript,
-    { MFB_TEST_NAME: "纸盒测试 A5" },
-    10000,
-  );
-  assert.deepEqual(echo, { ok: true, echo: "纸盒测试 A5" });
+  const missingCaps = await winSpooler.queryWindowsPrinterRaw("__mfb_nonexistent_printer__");
+  assert.equal(missingCaps.isValid, false);
+  assert.equal(missingCaps.paperSources.length, 0);
+  assert.equal(missingCaps.paperSizes.length, 0);
 }
 
 console.log(
-  "PASS unit: printer capabilities parser, vector print self-test, tray hints, native payload, and PowerShell AST syntax",
+  "PASS unit: printer capabilities parser, native --capabilities, vector print self-test, unicode custom-doc, tray hints, and native payload",
 );

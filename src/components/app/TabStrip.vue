@@ -4,9 +4,15 @@ import ToolbarIcon from '@/components/ui/ToolbarIcon.vue';
 import {useTabStrip} from '@/composables/useTabStrip';
 import type {PreviewFile} from '@shared/files';
 import type {TabStripHandle} from './types';
-const props = defineProps<{files: PreviewFile[]; active: string}>();
+const props = defineProps<{
+  files: PreviewFile[];
+  active: string;
+  secondary?: string;
+  focusedPane?: "primary" | "secondary";
+}>();
 const emit = defineEmits<{
   select: [id: string]; close: [id: string]; open: []; settings: [];
+  toggleSplit: []; swapSplit: [];
   startDrag: [event: DragEvent, id: string]; endDrag: [];
   dropTab: [event: DragEvent, id: string]; wheel: [event: WheelEvent];
 }>();
@@ -78,7 +84,12 @@ defineExpose<TabStripHandle>({align: alignActiveTab});
           v-for="file in files"
           :key="file.id"
           class="tab"
-          :class="{ active: file.id === active }"
+          :class="{
+            active: secondary
+              ? (focusedPane === 'secondary' ? file.id === secondary : file.id === active)
+              : file.id === active,
+            'split-peer': Boolean(secondary) && (focusedPane === 'secondary' ? file.id === active : file.id === secondary),
+          }"
           draggable="true"
           role="button"
           tabindex="0"
@@ -92,7 +103,8 @@ defineExpose<TabStripHandle>({align: alignActiveTab});
           @dragover.prevent
           @drop.stop.prevent="emit('dropTab', $event, file.id)"
         >
-          <i class="dot" :class="{ img: ['png','jpg','jpeg','webp','gif','bmp','svg'].includes(file.ext) }" aria-hidden="true"></i>
+          <i class="dot" :class="{ img: ['png','jpg','jpeg','webp','gif','bmp','svg','tif','tiff'].includes(file.ext) }" aria-hidden="true"></i>
+          <span v-if="secondary && (file.id === active || file.id === secondary)" class="tab-pane-tag">{{ file.id === active ? '左' : '右' }}</span>
           <span class="tab-name">{{ file.name }}</span>
           <button
             type="button"
@@ -117,6 +129,28 @@ defineExpose<TabStripHandle>({align: alignActiveTab});
       </nav>
       <span class="tab-actions">
         <button v-if="tabsOverflow" type="button" class="tab-add-file" title="打开文件（Ctrl+O）" aria-label="打开文件" @click="emit('open')"><ToolbarIcon name="plus" /></button>
+        <button
+          v-if="secondary"
+          type="button"
+          class="tab-action-icon split-swap-button"
+          aria-label="互换左右分屏"
+          title="互换左右分屏"
+          @click="emit('swapSplit')"
+        >
+          <ToolbarIcon name="swap" />
+        </button>
+        <button
+          v-if="files.length >= 2"
+          type="button"
+          class="tab-action-icon split-view-toggle"
+          :class="{ 'is-active': Boolean(secondary) }"
+          :aria-pressed="Boolean(secondary)"
+          :aria-label="secondary ? '退出分屏对照' : '左右分屏对照'"
+          :title="secondary ? '退出分屏对照（Ctrl+\\）' : '左右分屏对照（Ctrl+\\）'"
+          @click="emit('toggleSplit')"
+        >
+          <ToolbarIcon name="split" />
+        </button>
         <button
           type="button"
           class="settings-button tab-settings"

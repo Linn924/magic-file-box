@@ -1,5 +1,6 @@
 import {setupPreviewTasks,previewTaskStats} from './files/previewTasks';
 import {setupFileSources,fileSourceRouter,sourceStats} from './files/sources';
+import {setupFileNavigation} from './files/navigation';
 import {setupMarkdownLinks} from './files/markdownLinks';
 import {setupPrintWindow} from "./printing/window";
 import { setupPrinting,hasActivePrintJobs } from "./printing";
@@ -410,6 +411,7 @@ export const ready = owner
       });
       setupPreviewTasks();
       setupFileSources();
+      setupFileNavigation();
       ipcMain.handle('pdf:password',(event,id:string,password:string)=>{trusted(event);rememberPdfPassword(event.sender.id,id,password);});
       ipcMain.on("preview:close", (event) => {
         const win = BrowserWindow.fromWebContents(event.sender);

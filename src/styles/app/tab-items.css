@@ -70,9 +70,28 @@
   border-style: solid;
 }
 
-.tab-settings {
+.tab-pane-tag {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.tab-settings,
+.tab-action-icon {
   align-self: flex-start;
   width:32px;height:32px;min-width:32px;flex:0 0 32px;
+  padding: 0;
   margin-left: 0;
   margin-bottom: 2px;
+  outline: none;
+}
+
+.tab-action-icon.is-active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--accent);
 }

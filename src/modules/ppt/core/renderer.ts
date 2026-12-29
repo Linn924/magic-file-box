@@ -1,11 +1,17 @@
 import type { PptxViewer } from "@aiden0z/pptx-renderer";
 import type { Presentation } from "@web-ppt/core";
 import DOMPurify from "dompurify";
+import {
+  extractPptxSlidesMeta,
+  extractWebPptSlideText,
+  type SlideMeta,
+} from "./meta";
 export interface SlidesRenderer {
   width: number;
   height: number;
   count: number;
   render(index: number): Promise<void>;
+  getSlidesMeta(): Promise<SlideMeta[]>;
   dispose(): void;
 }
 export async function openSlides(
@@ -30,16 +36,26 @@ export async function openSlides(
         pdfjs: false,
       },
     );
+    let metaPromise: Promise<SlideMeta[]> | undefined;
     return {
       width: viewer.slideWidth,
       height: viewer.slideHeight,
       count: viewer.slideCount,
       render: (index) => viewer.goToSlide(index),
+      getSlidesMeta: () => {
+        if (!metaPromise) {
+          const paths = viewer.presentationData?.slides.map((s) => s.slidePath) ??
+            Array.from({ length: viewer.slideCount }, (_, i) => `ppt/slides/slide${i + 1}.xml`);
+          metaPromise = extractPptxSlidesMeta(bytes, paths);
+        }
+        return metaPromise;
+      },
       dispose: () => viewer.destroy(),
     };
   }
   const engine = await import("@web-ppt/core");
   const presentation: Presentation = await engine.parse(bytes);
+  let metaPromise: Promise<SlideMeta[]> | undefined;
   return {
     width: presentation.width,
     height: presentation.height,
@@ -58,6 +74,17 @@ export async function openSlides(
         svg.setAttribute("width", String(presentation.width));
         svg.setAttribute("height", String(presentation.height));
       }
+    },
+    getSlidesMeta: () => {
+      if (!metaPromise) {
+        metaPromise = Promise.resolve(
+          presentation.slides.map((slide, index) => ({
+            index,
+            text: extractWebPptSlideText(slide),
+          })),
+        );
+      }
+      return metaPromise;
     },
     dispose: () => {
       presentation.dispose?.();

@@ -4,4 +4,4 @@ export type {Theme, Settings} from './settings';
 export type {LanguageId, LanguageMappingRule} from './languageMapping';
 export {defaults, normalizeSettings} from './settings';
 export {extensions} from './formats';
-export type {DesktopBridge} from './bridge';
+export type {DesktopBridge, SiblingInfo, FileChangeStatus} from './bridge';

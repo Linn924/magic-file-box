@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { PdfPrintOptions, PrinterTray, PrintPaperSize } from "@shared/printing";
+import type { PdfPrintOptions, PrinterTray, PrintPagesPerSheet, PrintPaperSize } from "@shared/printing";
 import { DEFAULT_AUTO_TRAY } from "@shared/printing";
 import { selectPrintLandscape, selectPrintPaper } from "./usePrintQueue";
 
@@ -61,10 +61,17 @@ const orderText = computed(
 );
 
 const moreSummary = computed(() => {
+  const nup = props.modelValue.pagesPerSheet || 1;
   const parts = [scaleText.value, orderText.value];
+  if (nup > 1) parts.push(`${nup}合1`);
   if (props.modelValue.useSystemDialog) parts.push("系统对话框");
   return parts.join(" · ");
 });
+
+function onNupChange(event: Event) {
+  const val = Number((event.target as HTMLSelectElement).value);
+  props.modelValue.pagesPerSheet = (val === 2 || val === 4 ? val : 1) as PrintPagesPerSheet;
+}
 
 function setCopies(next: number) {
   const clamped = Math.min(99, Math.max(1, Math.trunc(next || 1)));
@@ -309,7 +316,8 @@ function trayOptionLabel(tray: PrinterTray) {
             <select
               v-model="modelValue.scale"
               aria-label="打印缩放"
-              :disabled="busy"
+              :disabled="busy || (modelValue.pagesPerSheet || 1) > 1"
+              :title="(modelValue.pagesPerSheet || 1) > 1 ? '多合一拼版自动适应每格尺寸' : undefined"
             >
               <option value="fit">适合纸张</option>
               <option value="actual">实际大小（100%）</option>
@@ -330,6 +338,19 @@ function trayOptionLabel(tray: PrinterTray) {
             </select>
           </label>
         </div>
+        <label class="print-field">
+          <span class="print-field-label">每页版数</span>
+          <select
+            :value="modelValue.pagesPerSheet || 1"
+            aria-label="每页版数"
+            :disabled="busy"
+            @change="onNupChange"
+          >
+            <option :value="1">1 页/张（默认）</option>
+            <option :value="2">2 合 1</option>
+            <option :value="4">4 合 1</option>
+          </select>
+        </label>
         <label class="print-system-dialog">
           <input
             v-model="modelValue.useSystemDialog"

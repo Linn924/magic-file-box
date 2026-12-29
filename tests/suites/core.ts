@@ -8,6 +8,7 @@ import {SettingsStore} from '../../electron/settings';
 import {trayMenu} from '../trayMenuDriver';
 import {setZoom, selectFit, zoomValueExpr} from '../zoomHelper';
 import {checkStartupTheme} from '../startupTheme';
+import {homeCategories, totalFormatCount} from '../../src/components/app/formatCatalog';
 const suite: Suite = async (c) => {
   const cleanHome = "!!document.querySelector('.welcome > .dropzone') && document.querySelectorAll('.welcome > *').length===3";
   await c.check(c.home, "main home uses the standard entry", cleanHome);
@@ -38,14 +39,14 @@ const suite: Suite = async (c) => {
   })()`);
   await c.check(
     c.home,
-    "home formats display 7 semantic categories and total count trigger",
-    "document.querySelectorAll('.formats .format-category').length===7 && [...document.querySelectorAll('.formats .format-category')].every(el=>!!(el.getAttribute('title')||el.dataset.tooltip)) && document.querySelector('.formats-all-btn')?.textContent?.includes('共 59 种')",
+    `home formats display ${homeCategories.length} semantic categories and total count trigger`,
+    `document.querySelectorAll('.formats .format-category').length===${homeCategories.length} && [...document.querySelectorAll('.formats .format-category')].every(el=>!!(el.getAttribute('title')||el.dataset.tooltip)) && document.querySelector('.formats-all-btn')?.textContent?.includes('共 ${totalFormatCount} 种')`,
   );
   await c.click(c.home, ".formats-all-btn");
   await c.check(
     c.home,
-    "formats dialog opens with all 59 extensions and focuses search input without outline",
-    "document.querySelectorAll('.formats-dialog .formats-ext-chip').length===59 && document.activeElement===document.querySelector('.formats-search-input') && getComputedStyle(document.querySelector('.formats-search-input')).outlineStyle==='none'",
+    `formats dialog opens with all ${totalFormatCount} extensions and focuses search input without outline`,
+    `document.querySelectorAll('.formats-dialog .formats-ext-chip').length===${totalFormatCount} && document.activeElement===document.querySelector('.formats-search-input') && getComputedStyle(document.querySelector('.formats-search-input')).outlineStyle==='none'`,
   );
   await c.evaluate(
     c.home,

@@ -50,9 +50,10 @@ magic-file-box/
 
 | 位置 | 核心组件与职责 |
 | --- | --- |
-| [components/app](../src/components/app) | [HomeView.vue](../src/components/app/HomeView.vue)（7 个格式大类悬停与总数入口）、[FormatsDialog.vue](../src/components/app/FormatsDialog.vue)（59 种格式检索弹窗）、[formatCatalog.ts](../src/components/app/formatCatalog.ts)、[TabStrip.vue](../src/components/app/TabStrip.vue) |
+| [electron/files](../electron/files) | 只读校验、所有权、按需读取、[navigation.ts](../electron/files/navigation.ts)（同目录枚举、无句柄外部变更检测与 `memoryFiles` 压缩包内存虚拟文件注入）、跨窗口移交与队列协调 |
+| [components/app](../src/components/app) | [HomeView.vue](../src/components/app/HomeView.vue)（8 个格式大类悬停与总数入口）、[FormatsDialog.vue](../src/components/app/FormatsDialog.vue)（63 种格式检索弹窗）、[formatCatalog.ts](../src/components/app/formatCatalog.ts)、[TabStrip.vue](../src/components/app/TabStrip.vue)（含左右分屏开关与互换） |
 | [components/settings](../src/components/settings) | [SettingsPanel.vue](../src/components/settings/SettingsPanel.vue)（外观、窗口与文件、软件更新连续滚动页）与 [LanguageMappingDialog.vue](../src/components/settings/LanguageMappingDialog.vue)（规则增删、搜索、优先级调整与升级清理） |
-| [components/preview](../src/components/preview) | [PreviewTab.vue](../src/components/preview/PreviewTab.vue)、[PreviewWorkspace.vue](../src/components/preview/PreviewWorkspace.vue)、[PreviewNotices.vue](../src/components/preview/PreviewNotices.vue)（支持可选操作按钮）、[PreviewPanel.vue](../src/components/preview/PreviewPanel.vue)、[RecordPreview.vue](../src/components/preview/RecordPreview.vue) |
+| [components/preview](../src/components/preview) | [PreviewTab.vue](../src/components/preview/PreviewTab.vue)、[PreviewWorkspace.vue](../src/components/preview/PreviewWorkspace.vue)（含同窗口左右分屏对照与拖拽分隔线）、[PreviewNotices.vue](../src/components/preview/PreviewNotices.vue)（支持可选操作按钮）、[PreviewPanel.vue](../src/components/preview/PreviewPanel.vue)、[RecordPreview.vue](../src/components/preview/RecordPreview.vue) |
 | [components/printing](../src/components/printing) | [PrintPanel.vue](../src/components/printing/PrintPanel.vue)、[PrintOptions.vue](../src/components/printing/PrintOptions.vue)、[PaperPreview.vue](../src/components/printing/PaperPreview.vue)、[PrintView.vue](../src/components/printing/PrintView.vue)、[FilePrintButton.vue](../src/components/printing/FilePrintButton.vue) |
 | [composables](../src/composables) | [useApplication.ts](../src/composables/useApplication.ts)、[useAppSettings.ts](../src/composables/useAppSettings.ts)、[appContext.ts](../src/composables/appContext.ts)、[usePreviewLoad.ts](../src/composables/usePreviewLoad.ts)、[usePreviewNotice.ts](../src/composables/usePreviewNotice.ts) |
 | [shared](../shared) | [contracts.ts](../shared/contracts.ts)、[formats.ts](../shared/formats.ts)、[languageMapping.ts](../shared/languageMapping.ts)、[settings.ts](../shared/settings.ts)、[files.ts](../shared/files.ts)、[fileSource.ts](../shared/fileSource.ts) |
@@ -61,16 +62,19 @@ magic-file-box/
 
 ## 格式模块与注册
 
-[src/modules/index.ts](../src/modules/index.ts) 注册 6 个格式模块；内置后缀未命中时，若文件名命中用户 `languageMappings` 规则，则路由到 `text` 模块。[src/modules/types.ts](../src/modules/types.ts) 定义 `PreviewModule` 接口（`id`、`extensions`、`component`、`sourceComponent`、`pageFit`、`toolbar`、`closeFile`）。
+| [src/modules/index.ts](../src/modules/index.ts) 注册 9 个格式模块；内置后缀未命中时，若文件名命中用户 `languageMappings` 规则，则路由到 `text` 模块。[src/modules/types.ts](../src/modules/types.ts) 定义 `PreviewModule` 接口（`id`、`extensions`、`component`、`sourceComponent`、`pageFit`、`toolbar`、`closeFile`）。
 
 | 模块 | 主要能力与实现边界 |
 | --- | --- |
 | [PDF](../src/modules/pdf) | 连续阅读、自动双页、目录过滤与标题坐标校正（`core/outlineTitle.ts`）、缩放同步缩略图（`PdfNav.vue`）、`fileRange.ts` 分批按需读取与独立分批搜索（`core/searchSession.ts`）、密码会话解锁、旋转与原生打印 |
-| [Word](../src/modules/word) | DOC/DOCX 渲染至 Shadow DOM、连续分页、临时表格列宽；DOCX 支持大纲目录（`core/outline.ts`）、全文搜索（`useDocxNavigation.ts`）与打印；>24 MiB 按段落抽取正文（不含完整分页与打印） |
-| [Excel](../src/modules/excel) | 后台 Worker 解析（`workbook.worker.ts`），仅读显示值与公式缓存（不重新计算）；支持工作表切换、临时列宽、多列临时筛选、选区纯文本复制、查找；>24 MiB XLSX / >8 MiB CSV·TSV 走分块记录浏览 |
-| [PowerPoint](../src/modules/ppt) | 连续幻灯片、页码定位与按需快照；>24 MiB PPTX 按幻灯片顺序抽取正文与按需图片；复杂图形与动画不保证完全还原 |
-| [文本与代码](../src/modules/text) | 编码切换、虚拟行窗、本地语法 Worker 高亮、代码折叠（`core/folding.ts`）、JSON 格式化、Markdown 安全渲染/表格横向滚动/目录/KaTeX/Mermaid、`.log` 全文查找（`LogFindAll.vue`）；普通文本工具栏支持 [LanguagePopover.vue](../src/modules/text/components/LanguagePopover.vue) 单标签临时切换语言与二进制风险提示；>4 MiB 走分块记录浏览（不提供高亮或语言切换） |
+| [OFD](../src/modules/ofd) | 纯本地解析 GB/T 33190-2016 XML、模板与字体/图像资源（`core/parser.ts`），输出 SVG 矢量页与印章叠加（`core/svg.ts`），支持页码跳转、旋转、全文查找与 SVG 纯矢量打印 |
+| [Word](../src/modules/word) | DOC/DOCX 渲染至 Shadow DOM、连续分页、临时表格列宽；DOCX 支持大纲目录（`core/outline.ts`）、全文搜索（`useDocxNavigation.ts`）、真实分页缩略图与打印；>24 MiB 按段落抽取正文（不含完整分页与打印） |
+| [Excel](../src/modules/excel) | 后台 Worker 解析（`workbook.worker.ts`），仅读显示值与公式缓存（不重新计算）；支持工作表切换、临时列宽、多列临时筛选、选区纯文本复制、查找与当前工作表打印；>24 MiB XLSX / >8 MiB CSV·TSV 走分块记录浏览 |
+| [PowerPoint](../src/modules/ppt) | 连续幻灯片、页码定位与按需快照，以及左侧懒渲染缩略图与全文检索（`core/meta.ts`）；>24 MiB PPTX 按幻灯片顺序抽取正文与按需图片；复杂图形与动画不保证完全还原 |
+| [文本与代码](../src/modules/text) | 编码切换、虚拟行窗、本地语法 Worker 高亮、代码折叠（`core/folding.ts`）、JSON 格式化、Markdown 安全渲染/表格横向滚动/目录/KaTeX/Mermaid 与打印、`.log` 全文查找（`LogFindAll.vue`）；普通文本工具栏支持 [LanguagePopover.vue](../src/modules/text/components/LanguagePopover.vue) 单标签临时切换语言与二进制风险提示；>4 MiB 走分块记录浏览（不提供高亮、语言切换与打印） |
 | [图片](../src/modules/image) | 适配/原始像素、旋转、EXIF 方向与拍摄信息查看、打印；大图探测尺寸（≤6400 万像素）后经 `preview://local/__source/` 缩小画布预览 |
+| [TIFF](../src/modules/tiff) | 纯 TS 解析多页 `.tif`/`.tiff`（`core/decoder.ts`，支持 Uncompressed / PackBits / LZW / Deflate / CCITT G3·G4 / JPEG-in-TIFF），懒解码渲染画布、旋转与多页打印预览 |
+| [ZIP](../src/modules/zip) | 基于 `JSZip` 内存树解析与目录过滤（`core/archive.ts`），支持直接打开包内可预览文件与直接打印，零磁盘解压残留 |
 
 ### 语言映射机制
 
@@ -87,9 +91,9 @@ magic-file-box/
 
 ## 通用打印链路
 
-1. 仅 PDF、DOCX 与图片提供打印入口，由 [printing/window.ts](../electron/printing/window.ts) 与 [usePrintQueue.ts](../src/components/printing/usePrintQueue.ts) 组织单文件左右分栏或批量「左队列 + 右详情」界面，视口锁定在 `100vh` 内。
-2. Windows 下默认走 [nativeWinPrint.ts](../electron/printing/nativeWinPrint.ts) + [winSpooler.ts](../electron/printing/winSpooler.ts) 原生矢量打印路径：PDF 直接携带页码、页序、缩放与密码（仅经管道传递），不额外强制叠加外边距而是在打印机真实可打印区域内居中对齐；DOCX / 图片先由 `printToPDF` 生成精确矢量 PDF（其中 DOCX 去除默认预览包装层与多余容器内边距以保留文档原页边距，并在目标纸张偏窄时等比缩放适配）并暂存于 [printTemp.ts](../electron/printing/printTemp.ts) 管理的 `256 MiB` 隔离任务目录，再由内置 PDFium 矢量打印器（`win-vector-print.exe` + `pdfium.dll`）携带纸张、纸盒、彩色与双面 `DEVMODE` 参数并在显式归零 GDI 边距与坐标原点后以 EMF 纯矢量模式提交给 Windows Print Spooler；勾选“使用系统打印对话框”时回退至 `webContents.print({ silent: false })`。
-3. [capabilities.ts](../electron/printing/capabilities.ts) 与 [parseCapabilities.ts](../electron/printing/parseCapabilities.ts) 查询并解析驱动能力（会话级缓存、跳过常见虚拟打印机自动检测）。
+1. 支持 PDF（含 `> 16 MiB` 按需预览大文件与 ZIP 内 PDF 内存直打）、OFD（SVG 纯矢量）、DOCX、图片、多页 TIFF、Markdown 排版稿、Excel 当前工作表及文本/代码（含语言映射规则文本）打印，由 [printing/window.ts](../electron/printing/window.ts)、[usePrintQueue.ts](../src/components/printing/usePrintQueue.ts) 与 [PaperPreview.vue](../src/components/printing/PaperPreview.vue) 组织单文件左右分栏、多页纸张预览、DOCX/OFD/TIFF 真实缩略图或批量「左队列 + 右详情」界面，视口锁定在 `100vh` 内。
+2. Windows 下默认走 [nativeWinPrint.ts](../electron/printing/nativeWinPrint.ts) + [winSpooler.ts](../electron/printing/winSpooler.ts) 原生矢量打印路径：PDF（含 `> 16 MiB` 大文件）直接携带只读源路径、页码、页序、缩放、每页版数（1 / 2 合 1 / 4 合 1）与密码（仅经管道传递），由内置 `win-vector-print.exe`（`pdfium.dll`）通过 `FPDF_LoadCustomDocument` 流式按块读取并以 EMF 纯矢量模式输出，不额外强制叠加外边距而是在打印机真实可打印区域内居中/分格对齐；DOCX / 图片 / Markdown / Excel / 文本先由 `printToPDF` 生成精确矢量 PDF（其中 DOCX 去除默认预览包装层与多余容器内边距以保留文档原页边距，并在目标纸张偏窄时等比缩放适配）并暂存于 [printTemp.ts](../electron/printing/printTemp.ts) 管理的 `256 MiB` 隔离任务目录，再由 `win-vector-print.exe` 携带页码/页序、每页版数及纸张、纸盒、彩色与双面 `DEVMODE` 参数并在显式归零 GDI 边距与坐标原点后提交给 Windows Print Spooler；勾选“使用系统打印对话框”时回退至 `webContents.print({ silent: false })`。
+3. [capabilities.ts](../electron/printing/capabilities.ts)、[parseCapabilities.ts](../electron/printing/parseCapabilities.ts) 与 `win-vector-print.exe --capabilities` 直接调用 Windows 原生打印 API 查询并解析驱动能力（无需启动 PowerShell，会话级缓存并跳过常见虚拟打印机自动检测）。
 
 ## 设置、更新、安全与样式
 

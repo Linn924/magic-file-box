@@ -14,11 +14,12 @@ export interface HomeFormatCategory {
 }
 
 const GROUP_DEFS: Array<{ id: string; label: string; members: string[] }> = [
-  { id: 'pdf', label: 'PDF 文档', members: ['pdf'] },
+  { id: 'pdf', label: 'PDF 与 OFD 版式文档', members: ['pdf', 'ofd'] },
   { id: 'word', label: 'Word 文档', members: ['docx', 'doc'] },
   { id: 'excel', label: 'Excel 与数据表', members: ['xlsx', 'xls', 'csv', 'tsv'] },
   { id: 'ppt', label: 'PowerPoint 演示', members: ['pptx', 'ppt'] },
-  { id: 'image', label: '图片与矢量图', members: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg'] },
+  { id: 'image', label: '图片与矢量图', members: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg', 'tif', 'tiff'] },
+  { id: 'archive', label: '压缩包', members: ['zip'] },
   { id: 'markdown', label: 'Markdown 文档', members: ['md'] },
   {
     id: 'config',
@@ -81,11 +82,12 @@ const CODE_SAMPLE = ['.txt', '.text', '.log', '.json', '.yaml', '.xml', '.js', '
 );
 
 export const homeCategories: HomeFormatCategory[] = [
-  { id: 'pdf', label: 'PDF', exts: groupMap.get('pdf') ?? [], tooltip: (groupMap.get('pdf') ?? []).join('  ') },
+  { id: 'pdf', label: 'PDF / OFD', exts: groupMap.get('pdf') ?? [], tooltip: (groupMap.get('pdf') ?? []).join('  ') },
   { id: 'word', label: 'Word', exts: groupMap.get('word') ?? [], tooltip: (groupMap.get('word') ?? []).join('  ') },
   { id: 'excel', label: 'Excel', exts: groupMap.get('excel') ?? [], tooltip: (groupMap.get('excel') ?? []).join('  ') },
   { id: 'ppt', label: 'PPT', exts: groupMap.get('ppt') ?? [], tooltip: (groupMap.get('ppt') ?? []).join('  ') },
   { id: 'image', label: '图片', exts: groupMap.get('image') ?? [], tooltip: (groupMap.get('image') ?? []).join('  ') },
+  { id: 'archive', label: '压缩包', exts: groupMap.get('archive') ?? [], tooltip: (groupMap.get('archive') ?? []).join('  ') },
   { id: 'markdown', label: 'Markdown', exts: groupMap.get('markdown') ?? [], tooltip: (groupMap.get('markdown') ?? []).join('  ') },
   {
     id: 'code-log',

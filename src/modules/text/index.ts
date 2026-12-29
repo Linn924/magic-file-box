@@ -3,6 +3,7 @@ import type { PreviewModule } from "@/modules/types";
 import {codeExtensions} from '@shared/codeFormats';
 export default {
   id: "text",
+  toolbar: defineAsyncComponent(() => import("@/components/printing/FilePrintButton.vue")),
   extensions: [
     "txt",
     "text",

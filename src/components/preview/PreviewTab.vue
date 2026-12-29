@@ -7,7 +7,7 @@ import type { PreviewModule } from "@/modules/types";
 import ZoomControl from "./ZoomControl.vue";
 import ToolButton from '@/components/ui/ToolButton.vue';
 import {fileSize} from '@/utils/formatters';
-import type {PreviewFile} from '@shared/files';
+import type {PreviewFile, SiblingInfo} from '@shared/contracts';
 import { defaults } from '@shared/settings';
 import { LANGUAGE_NAMES, resolveLanguageMapping } from '@shared/languageMapping';
 import { appSettingsKey, openLanguageMappingKey, saveSettingsKey } from '@/composables/appContext';
@@ -23,13 +23,24 @@ const props = defineProps<{
   immersive?: boolean;
   /** Whether this tab is the active tab (for memory cache). */
   active?: boolean;
+  noticeActive?: boolean;
 }>();
-const emit = defineEmits<{registerLoading: [state: PreviewLoadingState | null]}>();
+const emit = defineEmits<{
+  registerLoading: [state: PreviewLoadingState | null];
+  replaceFile: [oldId: string, nextFile: PreviewFile];
+}>();
 const appSettings = inject(appSettingsKey, ref({ ...defaults }));
 const saveSettings = inject(saveSettingsKey, async () => {});
 const openLanguageMapping = inject(openLanguageMappingKey, () => {});
 const previewBody = ref<HTMLElement>();
 const {items:notices,dismiss:dismissNotices,reporter:noticeReporter}=usePreviewNoticeHost(props.file);
+const sibling = ref<SiblingInfo>({ index: -1, total: 0, hasPrev: false, hasNext: false });
+const steppingSibling = ref(false);
+const externalChange = ref<{ size?: number; mtimeMs?: number } | null>(null);
+let disposed = false;
+let siblingRevision = 0;
+let checkingChange = false;
+let changeTimer: ReturnType<typeof setInterval> | undefined;
 const resolvedMapping = computed(() =>
   resolveLanguageMapping(props.file.name, appSettings.value.languageMappings),
 );
@@ -101,8 +112,26 @@ usePreviewNotice('language-mapping-native', () => {
     ],
   };
 }, noticeReporter);
+usePreviewNotice('external-file-change', () => externalChange.value ? {
+  text: '文件内容已在外部更新，是否重新加载最新内容？',
+  actions: [
+    {
+      label: '刷新内容',
+      primary: true,
+      onClick: () => { void reloadExternalChange(); },
+    },
+    {
+      label: '忽略本次',
+      onClick: () => { void ignoreExternalChange(); },
+    },
+  ],
+} : '', noticeReporter, { transient: true });
+
 function dismissNotice(){
   const restore=document.activeElement?.closest('.preview-notice');
+  if (externalChange.value) {
+    void ignoreExternalChange();
+  }
   dismissNotices();
   if(restore)void nextTick(()=>document.querySelector<HTMLElement>(`[data-file-id="${props.file.id}"] .preview-body`)?.focus({preventScroll:true}));
 }
@@ -125,11 +154,126 @@ function saveViewState() {
 }
 
 const { preview, phase, error, busy, loadingSince, retry } = usePreviewLoad(props, loaded,()=>module.value?.closeFile?.(props.file.id));
+
+async function refreshSiblingInfo() {
+  if (disposed || !props.active) return;
+  const rev = ++siblingRevision;
+  try {
+    const info = await window.localPreview.siblingInfo(props.file.id);
+    if (!disposed && rev === siblingRevision) sibling.value = info;
+  } catch {
+    if (!disposed && rev === siblingRevision) {
+      sibling.value = { index: -1, total: 0, hasPrev: false, hasNext: false };
+    }
+  }
+}
+
+async function stepSibling(direction: -1 | 1) {
+  if (disposed || steppingSibling.value) return;
+  steppingSibling.value = true;
+  try {
+    const nextFile = await window.localPreview.openSibling(props.file.id, direction);
+    if (!disposed && nextFile) {
+      emit('replaceFile', props.file.id, nextFile);
+    }
+  } finally {
+    steppingSibling.value = false;
+  }
+}
+
+function onStepSiblingEvent(event: Event) {
+  const detail = (event as CustomEvent<{ id?: string; direction?: -1 | 1 }>).detail;
+  if (!props.active || detail?.id !== props.file.id) return;
+  if (detail.direction === -1 && sibling.value.hasPrev) void stepSibling(-1);
+  else if (detail.direction === 1 && sibling.value.hasNext) void stepSibling(1);
+}
+
+async function pollFileChanged() {
+  if (
+    disposed ||
+    !props.active ||
+    phase.value !== 'ready' ||
+    checkingChange ||
+    externalChange.value
+  ) return;
+  checkingChange = true;
+  try {
+    const status = await window.localPreview.checkFileChanged(props.file.id);
+    if (!disposed && status.changed) {
+      externalChange.value = { size: status.size, mtimeMs: status.mtimeMs };
+    }
+  } catch {
+    // Ignore transient stat errors during polling.
+  } finally {
+    checkingChange = false;
+  }
+}
+
+async function reloadExternalChange() {
+  externalChange.value = null;
+  const refreshed = await window.localPreview.refreshFile(props.file.id, false);
+  if (disposed || !refreshed) return;
+  props.file.size = refreshed.size;
+  props.file.source = refreshed.source;
+  props.file.error = refreshed.error;
+  props.file.bytes = new Uint8Array();
+  await module.value?.closeFile?.(props.file.id);
+  retry();
+}
+
+async function ignoreExternalChange() {
+  externalChange.value = null;
+  await window.localPreview.refreshFile(props.file.id, true);
+}
+
+function onWindowFocus() {
+  void refreshSiblingInfo();
+  void pollFileChanged();
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    void pollFileChanged();
+  }
+}
+
+function syncChangeTimer(active: boolean) {
+  if (changeTimer !== undefined) {
+    clearInterval(changeTimer);
+    changeTimer = undefined;
+  }
+  if (active && !disposed) {
+    changeTimer = setInterval(() => { void pollFileChanged(); }, 3000);
+  }
+}
+
 onMounted(() => {
   if (previewBody.value) emit('registerLoading', {target: previewBody.value, since: loadingSince, retry});
+  window.addEventListener('preview:step-sibling', onStepSiblingEvent);
+  window.addEventListener('focus', onWindowFocus);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  if (props.active) {
+    void refreshSiblingInfo();
+    syncChangeTimer(true);
+  }
 });
-watch(() => props.active, active => { if (!active && preview.value) saveViewState(); }, { flush: 'sync' });
+watch(() => props.active, active => {
+  if (!active && preview.value) saveViewState();
+  syncChangeTimer(Boolean(active));
+  if (active) {
+    void refreshSiblingInfo();
+    void pollFileChanged();
+  }
+}, { flush: 'sync' });
+watch(() => appSettings.value.languageMappings, () => {
+  if (props.active) void refreshSiblingInfo();
+});
 onBeforeUnmount(()=>{
+ disposed = true;
+ syncChangeTimer(false);
+ window.removeEventListener('preview:step-sibling', onStepSiblingEvent);
+ window.removeEventListener('focus', onWindowFocus);
+ document.removeEventListener('visibilitychange', onVisibilityChange);
  emit('registerLoading', null);
  saveViewState();
  void module.value?.closeFile?.(props.file.id);
@@ -220,15 +364,19 @@ async function loaded() {
       <span v-if="!error" class="preview-tool-group" data-preview-group="view"><ZoomControl v-model="zoom" /></span>
       <span v-if="!error && module?.pageFit && (!file.source || ['pdf','image'].includes(file.source.kind))" class="preview-tool-group" data-preview-group="fit"><FitControl v-model="fitMode" @update:model-value="zoom = 100" /></span>
       <span class="module-tools" :data-tools-for="file.id"></span>
-      <span v-if="module?.toolbar && !error && !file.source && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
+      <span v-if="module?.toolbar && !error && (!file.source || file.source.kind === 'pdf') && file.ext !== 'doc' && printAllowed" class="preview-tool-group" data-preview-group="output"><component
         :is="module.toolbar"
         :file="file"
       /></span>
+      <span v-if="sibling.total > 1" class="preview-tool-group" data-preview-group="sibling">
+        <ToolButton class="sibling-prev-button" icon="prev" :title="sibling.prevName ? `上一个文件（Alt+←）：${sibling.prevName}` : '已是目录中第一个文件'" :disabled="!sibling.hasPrev || steppingSibling" @click="stepSibling(-1)" />
+        <ToolButton class="sibling-next-button" icon="next" :title="sibling.nextName ? `下一个文件（Alt+→）：${sibling.nextName}` : '已是目录中最后一个文件'" :disabled="!sibling.hasNext || steppingSibling" @click="stepSibling(1)" />
+      </span>
       <span class="flex-sp"></span>
       <ToolButton class="immersive-toggle" icon="fullscreen" :title="immersive ? '退出全屏（Esc）' : '沉浸阅读（F11）'" :pressed="immersive" @click="toggleFullscreen" />
     </div>
     <div class="floating-tools"></div>
-    <Teleport to="#preview-notice-target" defer><PopupTransition notice><PreviewNotices v-if="active && phase==='ready' && !error && notices.length" :file-name="file.name" :items="notices" @dismiss="dismissNotice"/></PopupTransition></Teleport>
+    <Teleport to="#preview-notice-target" defer><PopupTransition notice><PreviewNotices v-if="(noticeActive ?? active) && phase==='ready' && !error && notices.length" :file-name="file.name" :items="notices" @dismiss="dismissNotice"/></PopupTransition></Teleport>
     <div ref="previewBody" class="preview-body" tabindex="-1" :aria-busy="busy && phase !== 'password'" :data-load-phase="phase">
       <div v-if="error" class="error" role="alert">
         <strong>暂时无法预览</strong>

@@ -8,6 +8,7 @@ import immersive,{pdfImmersive} from "./suites/immersive";
 import nonpdfprinting from "./suites/nonpdfprinting";
 import printing from "@/modules/pdf/tests/printing";
 import core from "./suites/core";
+import split from "./suites/splitView";
 import languagemapping from "./suites/languageMapping";
 import controls from './suites/controls';
 import loading from './suites/previewLoading';
@@ -27,6 +28,7 @@ import excelsources from '@/modules/excel/tests/sourceLifecycle';
 import excel from "@/modules/excel/tests/e2e";
 import ppt from "@/modules/ppt/tests/e2e";
 import pdf from "@/modules/pdf/tests/e2e";
+import ofd from "@/modules/ofd/tests/e2e";
 import pdfthumbs from '@/modules/pdf/tests/thumbnails';
 import pdfoutline from '@/modules/pdf/tests/outlineLayout';
 import pdfdest from '@/modules/pdf/tests/destinations';
@@ -42,6 +44,8 @@ import logfindall from '@/modules/text/tests/logFindAll';
 import syntax from '@/modules/text/tests/syntax';
 import appearance from '@/modules/text/tests/appearance';
 import image from "@/modules/image/tests/e2e";
+import tiff from "@/modules/tiff/tests/e2e";
+import zip from "@/modules/zip/tests/e2e";
 import bench from "@/modules/pdf/tests/bench";
 import pdfperf from "@/modules/pdf/tests/performance";
 import pdfenhancements from '@/modules/pdf/tests/enhancements';
@@ -89,6 +93,7 @@ const suites: Record<string, Suite> = {
   notices,
   tablifecycle,
   core,
+  split,
   languagemapping,
   controls,
   loading,
@@ -109,6 +114,7 @@ const suites: Record<string, Suite> = {
   excelsources,
   ppt,
   pdf,
+  ofd,
   pdfthumbs,
   pdfoutline,
   pdfdest,
@@ -124,6 +130,8 @@ const suites: Record<string, Suite> = {
   syntax,
   appearance,
   image,
+  tiff,
+  zip,
   bench,
   pdfperf,
   pdfchain,

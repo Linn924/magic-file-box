@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.IO;
+using System.Printing;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -41,8 +43,30 @@ namespace MagicFileBox.Printing
         [DllImport("pdfium.dll", CallingConvention = CallingConvention.Winapi)]
         public static extern void FPDF_DestroyLibrary();
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate int FPDF_GetBlockDelegate(
+            IntPtr param,
+            uint position,
+            IntPtr pBuf,
+            uint size
+        );
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct FPDF_FILEACCESS
+        {
+            public uint m_FileLen;
+            public IntPtr m_GetBlock;
+            public IntPtr m_Param;
+        }
+
         [DllImport("pdfium.dll", CallingConvention = CallingConvention.Winapi)]
         public static extern int FPDF_SetPrintMode(int mode);
+
+        [DllImport("pdfium.dll", CallingConvention = CallingConvention.Winapi)]
+        public static extern IntPtr FPDF_LoadCustomDocument(
+            ref FPDF_FILEACCESS pFileAccess,
+            byte[] password
+        );
 
         [DllImport("pdfium.dll", CallingConvention = CallingConvention.Winapi)]
         public static extern IntPtr FPDF_LoadMemDocument(IntPtr data_buf, int size, byte[] password);
@@ -165,17 +189,25 @@ namespace MagicFileBox.Printing
 
     internal sealed class LoadedPdf : IDisposable
     {
-        private GCHandle _handle;
-        private byte[] _bytes;
+        private FileStream _stream;
+        private NativeMethods.FPDF_GetBlockDelegate _getBlock;
+        private byte[] _readBuf;
         private byte[] _passwordBytes;
         public IntPtr Document { get; private set; }
         public int PageCount { get; private set; }
         public bool PrintAllowed { get; private set; }
 
-        private LoadedPdf(byte[] bytes, GCHandle handle, IntPtr document, byte[] passwordBytes)
+        private LoadedPdf(
+            FileStream stream,
+            NativeMethods.FPDF_GetBlockDelegate getBlock,
+            byte[] readBuf,
+            IntPtr document,
+            byte[] passwordBytes
+        )
         {
-            _bytes = bytes;
-            _handle = handle;
+            _stream = stream;
+            _getBlock = getBlock;
+            _readBuf = readBuf;
             _passwordBytes = passwordBytes;
             Document = document;
             PageCount = NativeMethods.FPDF_GetPageCount(document);
@@ -200,23 +232,68 @@ namespace MagicFileBox.Printing
             {
                 throw new InvalidOperationException("找不到待打印的 PDF 文件。");
             }
-            byte[] bytes = File.ReadAllBytes(pdfFile);
-            if (bytes.Length == 0)
-            {
-                throw new InvalidOperationException("PDF 文件内容为空。");
-            }
-            GCHandle handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+            FileStream stream = new FileStream(
+                pdfFile,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete
+            );
             byte[] pwBytes = null;
             try
             {
-                IntPtr ptr = handle.AddrOfPinnedObject();
+                long len = stream.Length;
+                if (len <= 0)
+                {
+                    throw new InvalidOperationException("PDF 文件内容为空。");
+                }
+                if (len > uint.MaxValue)
+                {
+                    throw new InvalidOperationException("PDF 文件过大，超出当前打印组件支持上限。");
+                }
+
+                byte[] readBuf = new byte[65536];
+                NativeMethods.FPDF_GetBlockDelegate getBlock = (IntPtr param, uint position, IntPtr pBuf, uint size) =>
+                {
+                    if (size == 0) return 1;
+                    if (pBuf == IntPtr.Zero) return 0;
+                    long end = (long)position + size;
+                    if (end > len) return 0;
+                    try
+                    {
+                        stream.Position = position;
+                        int remaining = (int)size;
+                        int offset = 0;
+                        while (remaining > 0)
+                        {
+                            int toRead = Math.Min(remaining, readBuf.Length);
+                            int read = stream.Read(readBuf, 0, toRead);
+                            if (read <= 0) return 0;
+                            Marshal.Copy(readBuf, 0, IntPtr.Add(pBuf, offset), read);
+                            offset += read;
+                            remaining -= read;
+                        }
+                        return 1;
+                    }
+                    catch
+                    {
+                        return 0;
+                    }
+                };
+
+                var access = new NativeMethods.FPDF_FILEACCESS
+                {
+                    m_FileLen = (uint)len,
+                    m_GetBlock = Marshal.GetFunctionPointerForDelegate(getBlock),
+                    m_Param = IntPtr.Zero,
+                };
+
                 pwBytes = EncodePassword(password, Encoding.UTF8);
-                IntPtr doc = NativeMethods.FPDF_LoadMemDocument(ptr, bytes.Length, pwBytes);
+                IntPtr doc = NativeMethods.FPDF_LoadCustomDocument(ref access, pwBytes);
                 if (doc == IntPtr.Zero && NativeMethods.FPDF_GetLastError() == NativeMethods.FPDF_ERR_PASSWORD && !string.IsNullOrEmpty(password))
                 {
                     if (pwBytes != null) Array.Clear(pwBytes, 0, pwBytes.Length);
                     pwBytes = EncodePassword(password, Encoding.GetEncoding(1252));
-                    doc = NativeMethods.FPDF_LoadMemDocument(ptr, bytes.Length, pwBytes);
+                    doc = NativeMethods.FPDF_LoadCustomDocument(ref access, pwBytes);
                 }
                 if (doc == IntPtr.Zero)
                 {
@@ -227,12 +304,12 @@ namespace MagicFileBox.Printing
                     }
                     throw new InvalidOperationException("无法解析 PDF 文件（错误码 " + err + "）。");
                 }
-                return new LoadedPdf(bytes, handle, doc, pwBytes);
+                return new LoadedPdf(stream, getBlock, readBuf, doc, pwBytes);
             }
             catch
             {
                 if (pwBytes != null) Array.Clear(pwBytes, 0, pwBytes.Length);
-                if (handle.IsAllocated) handle.Free();
+                stream.Dispose();
                 throw;
             }
         }
@@ -249,11 +326,13 @@ namespace MagicFileBox.Printing
                 Array.Clear(_passwordBytes, 0, _passwordBytes.Length);
                 _passwordBytes = null;
             }
-            if (_handle.IsAllocated)
+            if (_stream != null)
             {
-                _handle.Free();
+                _stream.Dispose();
+                _stream = null;
             }
-            _bytes = null;
+            _getBlock = null;
+            _readBuf = null;
         }
     }
 
@@ -380,6 +459,79 @@ namespace MagicFileBox.Printing
                 ClipTop = Math.Max(0, (int)Math.Floor(boxTop)),
                 ClipRight = Math.Min(caps.HorzRes, (int)Math.Ceiling(boxRight)),
                 ClipBottom = Math.Min(caps.VertRes, (int)Math.Ceiling(boxBottom)),
+            };
+        }
+
+        public static PageRenderRect ComputeNupCellLayout(
+            DeviceCapsMetrics caps,
+            double pageWidthPt,
+            double pageHeightPt,
+            int cols,
+            int rows,
+            int cellIndex,
+            string layoutMode,
+            string scaleMode,
+            double marginMm
+        )
+        {
+            if (cols <= 1 && rows <= 1)
+            {
+                return ComputePageLayout(caps, pageWidthPt, pageHeightPt, layoutMode, scaleMode, marginMm);
+            }
+
+            double safeMargin = Math.Max(0.0, marginMm);
+            double marginPxX = safeMargin * caps.DpiX / 25.4;
+            double marginPxY = safeMargin * caps.DpiY / 25.4;
+            double boxLeft = Math.Max(0.0, marginPxX - caps.PhysicalOffsetX);
+            double boxTop = Math.Max(0.0, marginPxY - caps.PhysicalOffsetY);
+            double boxRight = Math.Min((double)caps.HorzRes, caps.PhysicalWidth - caps.PhysicalOffsetX - marginPxX);
+            double boxBottom = Math.Min((double)caps.VertRes, caps.PhysicalHeight - caps.PhysicalOffsetY - marginPxY);
+
+            double boxW = boxRight - boxLeft;
+            double boxH = boxBottom - boxTop;
+            if (boxW < 20.0 || boxH < 20.0)
+            {
+                boxLeft = 0.0;
+                boxTop = 0.0;
+                boxRight = caps.HorzRes;
+                boxBottom = caps.VertRes;
+                boxW = caps.HorzRes;
+                boxH = caps.VertRes;
+            }
+
+            double gutterX = cols > 1 ? Math.Min(4.0 * caps.DpiX / 25.4, Math.Max(0.0, (boxW - cols * 10.0) / (cols - 1))) : 0.0;
+            double gutterY = rows > 1 ? Math.Min(4.0 * caps.DpiY / 25.4, Math.Max(0.0, (boxH - rows * 10.0) / (rows - 1))) : 0.0;
+            double cellW = Math.Max(10.0, (boxW - gutterX * (cols - 1)) / cols);
+            double cellH = Math.Max(10.0, (boxH - gutterY * (rows - 1)) / rows);
+
+            int safeIndex = Math.Max(0, Math.Min(cols * rows - 1, cellIndex));
+            int col = safeIndex % cols;
+            int row = safeIndex / cols;
+            double cellLeft = boxLeft + col * (cellW + gutterX);
+            double cellTop = boxTop + row * (cellH + gutterY);
+            double cellRight = Math.Min((double)caps.HorzRes, cellLeft + cellW);
+            double cellBottom = Math.Min((double)caps.VertRes, cellTop + cellH);
+
+            double safePageW = pageWidthPt > 0 ? pageWidthPt : 595.28;
+            double safePageH = pageHeightPt > 0 ? pageHeightPt : 841.89;
+            double pageW_pxAtDpi = safePageW * caps.DpiX / 72.0;
+            double pageH_pxAtDpi = safePageH * caps.DpiY / 72.0;
+            double fitFactor = Math.Min(cellW / pageW_pxAtDpi, cellH / pageH_pxAtDpi);
+            double outW = pageW_pxAtDpi * fitFactor;
+            double outH = pageH_pxAtDpi * fitFactor;
+            double outX = cellLeft + (cellW - outW) / 2.0;
+            double outY = cellTop + (cellH - outH) / 2.0;
+
+            return new PageRenderRect
+            {
+                DrawX = (int)Math.Round(outX),
+                DrawY = (int)Math.Round(outY),
+                DrawW = Math.Max(1, (int)Math.Round(outW)),
+                DrawH = Math.Max(1, (int)Math.Round(outH)),
+                ClipLeft = Math.Max(0, (int)Math.Floor(cellLeft)),
+                ClipTop = Math.Max(0, (int)Math.Floor(cellTop)),
+                ClipRight = Math.Min(caps.HorzRes, (int)Math.Ceiling(cellRight)),
+                ClipBottom = Math.Min(caps.VertRes, (int)Math.Ceiling(cellBottom)),
             };
         }
 
@@ -717,6 +869,37 @@ namespace MagicFileBox.Printing
                 return 1;
             }
 
+            // Verify N-up (2-up landscape & 4-up) cell partitioning has non-overlapping clip boxes
+            var nup2_0 = PrintLayoutMath.ComputeNupCellLayout(caps, 595.28, 841.89, 2, 1, 0, "source", "fit", 0.0);
+            var nup2_1 = PrintLayoutMath.ComputeNupCellLayout(caps, 595.28, 841.89, 2, 1, 1, "source", "fit", 0.0);
+            if (nup2_0.ClipRight > nup2_1.ClipLeft || nup2_0.DrawX >= nup2_1.DrawX)
+            {
+                WriteJson(new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "error", "2-up N-up layout math mismatch" },
+                });
+                return 1;
+            }
+            var nup4_0 = PrintLayoutMath.ComputeNupCellLayout(a4Caps, 595.28, 841.89, 2, 2, 0, "source", "fit", 0.0);
+            var nup4_1 = PrintLayoutMath.ComputeNupCellLayout(a4Caps, 595.28, 841.89, 2, 2, 1, "source", "fit", 0.0);
+            var nup4_2 = PrintLayoutMath.ComputeNupCellLayout(a4Caps, 595.28, 841.89, 2, 2, 2, "source", "fit", 0.0);
+            var nup4_3 = PrintLayoutMath.ComputeNupCellLayout(a4Caps, 595.28, 841.89, 2, 2, 3, "source", "fit", 0.0);
+            if (
+                nup4_0.ClipRight > nup4_1.ClipLeft ||
+                nup4_2.ClipRight > nup4_3.ClipLeft ||
+                nup4_0.ClipBottom > nup4_2.ClipTop ||
+                nup4_1.ClipBottom > nup4_3.ClipTop
+            )
+            {
+                WriteJson(new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "error", "4-up N-up layout math mismatch" },
+                });
+                return 1;
+            }
+
             WriteJson(new Dictionary<string, object>
             {
                 { "ok", true },
@@ -751,6 +934,10 @@ namespace MagicFileBox.Printing
             int copies = Math.Max(1, Math.Min(99, GetInt(input, "copies", 1)));
             bool color = GetBool(input, "color", true);
             string duplex = GetString(input, "duplex", "simplex");
+            int rawNup = GetInt(input, "pagesPerSheet", 1);
+            int pagesPerSheet = (rawNup == 2 || rawNup == 4) ? rawNup : 1;
+            int nupCols = pagesPerSheet == 4 ? 2 : (pagesPerSheet == 2 && landscape ? 2 : 1);
+            int nupRows = pagesPerSheet == 4 ? 2 : (pagesPerSheet == 2 && !landscape ? 2 : 1);
             string trayKey = GetString(input, "tray", "auto");
             int? trayId = GetNullableInt(input, "trayId");
             string trayName = GetString(input, "trayName");
@@ -852,7 +1039,8 @@ namespace MagicFileBox.Printing
                         doc.DefaultPageSettings.PaperSource = selectedSource;
                     }
 
-                    int idx = 0;
+                    int sheetIdx = 0;
+                    int sheetCount = (pages.Count + pagesPerSheet - 1) / pagesPerSheet;
                     int flags = NativeMethods.FPDF_ANNOT | NativeMethods.FPDF_PRINTING | (color ? 0 : NativeMethods.FPDF_GRAYSCALE);
 
                     doc.QueryPageSettings += (sender, e) =>
@@ -869,60 +1057,75 @@ namespace MagicFileBox.Printing
 
                     doc.PrintPage += (sender, e) =>
                     {
-                        int pageIndex = pages[idx] - 1;
-                        IntPtr page = NativeMethods.FPDF_LoadPage(pdf.Document, pageIndex);
-                        if (page == IntPtr.Zero)
-                        {
-                            throw new InvalidOperationException("无法加载第 " + pages[idx] + " 页用于打印。");
-                        }
+                        IntPtr hdc = e.Graphics.GetHdc();
                         try
                         {
-                            double pageW = NativeMethods.FPDF_GetPageWidth(page);
-                            double pageH = NativeMethods.FPDF_GetPageHeight(page);
-                            IntPtr hdc = e.Graphics.GetHdc();
-                            try
+                            var caps = PrintLayoutMath.ReadDeviceCaps(hdc);
+                            for (int slot = 0; slot < pagesPerSheet; slot++)
                             {
-                                var caps = PrintLayoutMath.ReadDeviceCaps(hdc);
-                                var rect = PrintLayoutMath.ComputePageLayout(caps, pageW, pageH, layoutMode, scaleMode, marginMm);
-                                int saved = NativeMethods.SaveDC(hdc);
+                                int listIdx = sheetIdx * pagesPerSheet + slot;
+                                if (listIdx >= pages.Count) break;
+                                int pageNumber = pages[listIdx];
+                                IntPtr page = NativeMethods.FPDF_LoadPage(pdf.Document, pageNumber - 1);
+                                if (page == IntPtr.Zero)
+                                {
+                                    throw new InvalidOperationException("无法加载第 " + pageNumber + " 页用于打印。");
+                                }
                                 try
                                 {
-                                    NativeMethods.SetMapMode(hdc, NativeMethods.MM_TEXT);
-                                    NativeMethods.POINT prevOrg;
-                                    NativeMethods.SetViewportOrgEx(hdc, 0, 0, out prevOrg);
-                                    NativeMethods.SetWindowOrgEx(hdc, 0, 0, out prevOrg);
-                                    NativeMethods.IntersectClipRect(hdc, rect.ClipLeft, rect.ClipTop, rect.ClipRight, rect.ClipBottom);
-                                    int ok = NativeMethods.FPDF_RenderPage(
-                                        hdc,
-                                        page,
-                                        rect.DrawX,
-                                        rect.DrawY,
-                                        rect.DrawW,
-                                        rect.DrawH,
-                                        0,
-                                        flags
+                                    double pageW = NativeMethods.FPDF_GetPageWidth(page);
+                                    double pageH = NativeMethods.FPDF_GetPageHeight(page);
+                                    var rect = PrintLayoutMath.ComputeNupCellLayout(
+                                        caps,
+                                        pageW,
+                                        pageH,
+                                        nupCols,
+                                        nupRows,
+                                        slot,
+                                        layoutMode,
+                                        scaleMode,
+                                        marginMm
                                     );
-                                    if (ok == 0)
+                                    int saved = NativeMethods.SaveDC(hdc);
+                                    try
                                     {
-                                        throw new InvalidOperationException("PDF 矢量渲染第 " + pages[idx] + " 页失败。");
+                                        NativeMethods.SetMapMode(hdc, NativeMethods.MM_TEXT);
+                                        NativeMethods.POINT prevOrg;
+                                        NativeMethods.SetViewportOrgEx(hdc, 0, 0, out prevOrg);
+                                        NativeMethods.SetWindowOrgEx(hdc, 0, 0, out prevOrg);
+                                        NativeMethods.IntersectClipRect(hdc, rect.ClipLeft, rect.ClipTop, rect.ClipRight, rect.ClipBottom);
+                                        int ok = NativeMethods.FPDF_RenderPage(
+                                            hdc,
+                                            page,
+                                            rect.DrawX,
+                                            rect.DrawY,
+                                            rect.DrawW,
+                                            rect.DrawH,
+                                            0,
+                                            flags
+                                        );
+                                        if (ok == 0)
+                                        {
+                                            throw new InvalidOperationException("PDF 矢量渲染第 " + pageNumber + " 页失败。");
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        if (saved != 0) NativeMethods.RestoreDC(hdc, saved);
                                     }
                                 }
                                 finally
                                 {
-                                    if (saved != 0) NativeMethods.RestoreDC(hdc, saved);
+                                    NativeMethods.FPDF_ClosePage(page);
                                 }
-                            }
-                            finally
-                            {
-                                e.Graphics.ReleaseHdc(hdc);
                             }
                         }
                         finally
                         {
-                            NativeMethods.FPDF_ClosePage(page);
+                            e.Graphics.ReleaseHdc(hdc);
                         }
-                        idx++;
-                        e.HasMorePages = idx < pages.Count;
+                        sheetIdx++;
+                        e.HasMorePages = sheetIdx < sheetCount;
                     };
 
                     try
@@ -958,6 +1161,95 @@ namespace MagicFileBox.Printing
             }
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string TryReadCapabilitiesXml(string deviceName)
+        {
+            try
+            {
+                using (var server = new LocalPrintServer())
+                using (var queue = server.GetPrintQueue(deviceName))
+                using (Stream stream = queue.GetPrintCapabilitiesAsXml())
+                {
+                    if (stream == null) return string.Empty;
+                    using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    {
+                        return reader.ReadToEnd();
+                    }
+                }
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static int RunCapabilities(Dictionary<string, object> input)
+        {
+            string deviceName = GetString(input, "deviceName").Trim();
+            if (string.IsNullOrEmpty(deviceName))
+            {
+                throw new InvalidOperationException("Missing printer name");
+            }
+
+            var settings = new PrinterSettings { PrinterName = deviceName };
+            bool isValid = settings.IsValid;
+            object supportsColor = null;
+            object canDuplex = null;
+            object defaultPaperKind = null;
+            var sources = new List<Dictionary<string, object>>();
+            var sizes = new List<Dictionary<string, object>>();
+            string xmlText = string.Empty;
+
+            if (isValid)
+            {
+                try { supportsColor = settings.SupportsColor; } catch { supportsColor = null; }
+                try { canDuplex = settings.CanDuplex; } catch { canDuplex = null; }
+                try { defaultPaperKind = (int)settings.DefaultPageSettings.PaperSize.RawKind; } catch { defaultPaperKind = null; }
+                try
+                {
+                    foreach (PaperSource src in settings.PaperSources)
+                    {
+                        sources.Add(new Dictionary<string, object>
+                        {
+                            { "rawKind", (int)src.RawKind },
+                            { "sourceName", src.SourceName ?? string.Empty },
+                            { "kind", src.Kind.ToString() },
+                        });
+                    }
+                }
+                catch { }
+                try
+                {
+                    foreach (PaperSize sz in settings.PaperSizes)
+                    {
+                        sizes.Add(new Dictionary<string, object>
+                        {
+                            { "rawKind", (int)sz.RawKind },
+                            { "paperName", sz.PaperName ?? string.Empty },
+                            { "widthHundredthsInch", sz.Width },
+                            { "heightHundredthsInch", sz.Height },
+                            { "kind", sz.Kind.ToString() },
+                        });
+                    }
+                }
+                catch { }
+                xmlText = TryReadCapabilitiesXml(deviceName);
+            }
+
+            WriteJson(new Dictionary<string, object>
+            {
+                { "isValid", isValid },
+                { "supportsColor", supportsColor },
+                { "canDuplex", canDuplex },
+                { "defaultPaperKind", defaultPaperKind },
+                { "paperSources", sources },
+                { "paperSizes", sizes },
+                { "capabilitiesXml", xmlText },
+            });
+            return 0;
+        }
+
+        [STAThread]
         public static int Main(string[] args)
         {
             Console.InputEncoding = new UTF8Encoding(false);
@@ -972,7 +1264,7 @@ namespace MagicFileBox.Printing
             string mode = "--print";
             foreach (string arg in args)
             {
-                if (arg == "--inspect" || arg == "--selftest" || arg == "--print")
+                if (arg == "--inspect" || arg == "--selftest" || arg == "--print" || arg == "--capabilities")
                 {
                     mode = arg;
                 }
@@ -981,6 +1273,11 @@ namespace MagicFileBox.Printing
             bool initialized = false;
             try
             {
+                if (mode == "--capabilities")
+                {
+                    return RunCapabilities(ReadInputJson());
+                }
+
                 NativeMethods.FPDF_InitLibrary();
                 initialized = true;
 

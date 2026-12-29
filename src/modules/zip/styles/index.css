@@ -1,0 +1,238 @@
+.zip-pane {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--stage);
+  overflow: hidden;
+}
+
+.zip-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.zip-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  max-width: 380px;
+  min-width: 160px;
+}
+
+.zip-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.zip-search-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.zip-expand-toggle {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.zip-expand-toggle:hover {
+  background: var(--hover-bg);
+}
+
+.zip-size-total {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.zip-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: color-mix(in srgb, #e5484d 12%, var(--panel));
+  border-bottom: 1px solid color-mix(in srgb, #e5484d 30%, var(--line));
+  color: var(--text);
+  font-size: 12px;
+}
+
+.zip-inline-close {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.zip-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px 18px;
+}
+
+.zip-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.zip-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding-right: 10px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  user-select: none;
+}
+
+.zip-row.is-dir {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.zip-row:hover {
+  background: var(--hover-bg);
+}
+
+.zip-row.is-unsupported {
+  color: var(--muted);
+}
+
+.zip-dir-caret {
+  width: 16px;
+  text-align: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.zip-ext-badge {
+  flex-shrink: 0;
+  min-width: 42px;
+  text-align: center;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--accent);
+}
+
+.zip-row.is-unsupported .zip-ext-badge {
+  background: var(--well);
+  color: var(--muted);
+}
+
+.zip-name-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.zip-entry-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zip-entry-subpath {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zip-meta-col {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.zip-entry-date {
+  width: 116px;
+  text-align: right;
+}
+
+.zip-entry-size {
+  width: 72px;
+  text-align: right;
+}
+
+.zip-actions-col {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-width: 116px;
+  justify-content: flex-end;
+}
+
+.zip-open-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.zip-open-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 20%, var(--panel));
+}
+
+.zip-open-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.zip-unsupported {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+@media (max-width: 780px) {
+  .zip-entry-date {
+    display: none;
+  }
+}

@@ -22,6 +22,7 @@ export const extensions = [
   "pptx",
   "ppt",
   "pdf",
+  "ofd",
   "png",
   "jpg",
   "jpeg",
@@ -29,5 +30,8 @@ export const extensions = [
   "gif",
   "bmp",
   "svg",
+  "tif",
+  "tiff",
+  "zip",
   ...codeExtensions,
 ];

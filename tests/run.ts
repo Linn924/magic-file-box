@@ -10,6 +10,7 @@ const index = args.indexOf("--suite");
 const selected = (index < 0 ? "all" : args[index + 1] || "").split(",");
 const names = [
   "core",
+  "split",
   "languagemapping",
   "controls",
   "notices",
@@ -30,6 +31,7 @@ const names = [
   "excelsources",
   "ppt",
   "pdf",
+  "ofd",
   "pdfthumbs",
   "pdfoutline",
   "pdfdest",
@@ -45,6 +47,8 @@ const names = [
   "syntax",
   "appearance",
   "image",
+  "tiff",
+  "zip",
   "zoom",
   "immersive",
   "printing",

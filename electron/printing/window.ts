@@ -3,7 +3,32 @@ import path from "node:path";
 import { trusted, protectWindow } from "../security";
 import { registerFiles } from "../files/transfers";
 import type { PreviewFile } from "@shared/contracts";
-import { ownsPreparedFile, retainPreparedFiles, releasePreparedOwner } from '../files';
+import { isPrintableFile } from "@shared/printing";
+import { getLanguageMappings, ownsPreparedFile, retainPreparedFiles, releasePreparedOwner } from '../files';
+
+function pickPrintView(view?: PreviewFile["view"]): PreviewFile["view"] | undefined {
+  if (!view) return undefined;
+  const next: NonNullable<PreviewFile["view"]> = {
+    zoom: view.zoom ?? 100,
+    scroll: [],
+    ...(view.encoding ? { encoding: view.encoding } : {}),
+    ...(view.pdfPrintAllowed !== undefined ? { pdfPrintAllowed: view.pdfPrintAllowed } : {}),
+    ...(view.text ? { text: { folded: [], ...(view.text.language ? { language: view.text.language } : {}) } } : {}),
+    ...(view.markdown ? { markdown: { ...view.markdown } } : {}),
+    ...(view.excel
+      ? {
+          excel: {
+            sheet: view.excel.sheet,
+            columns: view.excel.columns,
+            rows: view.excel.rows,
+            widths: { ...view.excel.widths },
+            ...(view.excel.filters ? { filters: view.excel.filters } : {}),
+          },
+        }
+      : {}),
+  };
+  return next;
+}
 export function setupPrintWindow(
   local: Session,
   openPreview: (files: PreviewFile[]) => Promise<BrowserWindow>,
@@ -22,7 +47,6 @@ export function setupPrintWindow(
     win.on('closed',()=>{if(preview===win)preview=undefined;});
   }
   const incoming: PreviewFile[] = [];
-  const printable = new Set(['pdf','png','jpg','jpeg','webp','gif','bmp','svg','docx']);
   let windowTabs: PreviewFile[] = [];
   let tabOwner: number | undefined;
   function availableFiles() {
@@ -33,18 +57,28 @@ export function setupPrintWindow(
   ipcMain.handle("print:open-panel", async (event, files: PreviewFile[], tabs: PreviewFile[] = []) => {
     trusted(event);
     followPreview(BrowserWindow.fromWebContents(event.sender) || undefined);
-    const eligible = (file: PreviewFile) => file?.id && printable.has(file.ext) && !file.source &&
+    const rules = getLanguageMappings();
+    const eligible = (file: PreviewFile) => Boolean(file?.id) && isPrintableFile(file, rules) &&
       !file.error && file.view?.pdfPrintAllowed !== false && ownsPreparedFile(event.sender.id, file.id);
-    const list = Array.isArray(files) ? files.filter(eligible) : [];
-    const extra = Array.isArray(tabs) ? tabs.filter(eligible).map(({id,name,size,ext}) =>
-      ({id,name,size,ext,bytes:new Uint8Array(),error:''})) : [];
+    const sanitizeItem = (file: PreviewFile): PreviewFile => ({
+      id: file.id,
+      name: file.name,
+      size: file.size,
+      ext: file.ext,
+      ...(file.source ? { source: file.source } : {}),
+      ...(pickPrintView(file.view) ? { view: pickPrintView(file.view) } : {}),
+      bytes: new Uint8Array(),
+      error: '',
+    });
+    const list = Array.isArray(files) ? files.filter(eligible).map(sanitizeItem) : [];
+    const extra = Array.isArray(tabs) ? tabs.filter(eligible).map(sanitizeItem) : [];
     const seen = new Set<string>();
     tabOwner = event.sender.id;
     windowTabs = [];
     for (const file of [...list, ...extra]) {
       if (seen.has(file.id)) continue;
       seen.add(file.id);
-      windowTabs.push({id:file.id,name:file.name,size:file.size,ext:file.ext,bytes:new Uint8Array(),error:''});
+      windowTabs.push(file);
     }
     incoming.push(...list);
     if (!panel || panel.isDestroyed()) {
@@ -134,7 +168,7 @@ export function setupPrintWindow(
   });
   ipcMain.handle("print:preview-file", async (event, file: PreviewFile) => {
     trusted(event);
-    if (event.sender.id !== panel?.webContents.id || !file?.ext || !printable.has(file.ext))
+    if (event.sender.id !== panel?.webContents.id || !file?.name || !isPrintableFile(file, getLanguageMappings()))
       throw Error("无效打印预览。");
     if (preview && !preview.isDestroyed()) {
       registerFiles(preview.webContents.id, [file]);

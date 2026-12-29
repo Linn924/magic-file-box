@@ -1,11 +1,48 @@
-/* —— Preview: identity + action bars —— */
+/* —— Preview: stage, split panes, identity + action bars —— */
+.preview-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--stage);
+}
+
+.preview-stage.is-split {
+  flex-direction: row;
+  align-items: stretch;
+}
+
 .preview-tab {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   position: relative;
   background: var(--stage);
+}
+
+.preview-tab.is-split-pane {
+  min-width: 240px;
+}
+
+.preview-tab.is-split-pane.is-pane-focused > .filebar.idbar {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.split-resizer {
+  flex: 0 0 4px;
+  cursor: col-resize;
+  background: var(--line);
+  transition: background 0.12s ease;
+  outline: none;
+}
+
+.split-resizer:hover,
+.split-resizer:active {
+  background: var(--accent);
 }
 
 .preview-body {

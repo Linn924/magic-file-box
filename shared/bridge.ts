@@ -1,5 +1,19 @@
 import type {PreviewFile} from './files';
 import type {Settings} from './settings';
+export interface SiblingInfo {
+  index: number;
+  total: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+  prevName?: string;
+  nextName?: string;
+}
+export interface FileChangeStatus {
+  changed: boolean;
+  missing?: boolean;
+  size?: number;
+  mtimeMs?: number;
+}
 export interface DesktopBridge {
   getUpdateState():Promise<import('./updates').UpdateState>;
   updateAction(action:import('./updates').UpdateAction):Promise<import('./updates').UpdateState>;
@@ -53,6 +67,11 @@ export interface DesktopBridge {
   addPreviewFiles(): Promise<PreviewFile[]>;
   drop(files: File[]): Promise<PreviewFile[]>;
   consume(): Promise<PreviewFile[]>;
+  siblingInfo(id: string): Promise<SiblingInfo>;
+  openSibling(id: string, direction: -1 | 1): Promise<PreviewFile | null>;
+  checkFileChanged(id: string): Promise<FileChangeStatus>;
+  refreshFile(id: string, ignoreOnly?: boolean): Promise<PreviewFile | null>;
+  openMemoryFile(parentId: string, name: string, bytes: Uint8Array, openTab?: boolean): Promise<PreviewFile>;
   close(): void;
   getSettings(): Promise<Settings>;
   setSettings(settings: Partial<Settings>): Promise<Settings>;

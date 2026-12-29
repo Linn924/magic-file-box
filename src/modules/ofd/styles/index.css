@@ -1,0 +1,68 @@
+.ofd-pane {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ofd-tools.filebar-inline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ofd-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+  background: var(--stage);
+}
+
+.ofd-host {
+  min-width: max-content;
+}
+
+.ofd-page {
+  position: relative;
+  margin: 0 auto 24px;
+  background: #ffffff;
+  box-shadow: 0 3px 18px #1d2d4924;
+  overflow: hidden;
+}
+
+.ofd-page-placeholder {
+  background: var(--well);
+}
+
+.ofd-page-inner {
+  position: relative;
+  display: block;
+}
+
+html[data-theme="dark"] .ofd-page {
+  box-shadow: 0 4px 18px rgb(0 0 0 / 34%);
+}
+
+html[data-theme="dark"][data-soft-paper="true"] .preview-tab .ofd-page {
+  filter: brightness(0.90) contrast(0.97);
+}
+
+.ofd-search-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 80px;
+}
+
+.ofd-search-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ofd-search-snippet {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  word-break: break-word;
+}

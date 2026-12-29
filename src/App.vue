@@ -19,6 +19,8 @@ const {
   immersive,
   files,
   active,
+  secondary,
+  focusedPane,
   updateLocked,
   settings,
   resolvedTheme,
@@ -38,7 +40,11 @@ const {
   endDrag,
   dropTab,
   closeTab,
+  replaceTab,
   selectTab,
+  toggleSplit,
+  swapSplit,
+  focusPane,
   onTabsWheel,
   save,
   toggleTheme,
@@ -65,6 +71,8 @@ provideNotificationPolicy(() => showSettings.value || showLanguageMapping.value 
       ref="tabStrip"
       :files="files"
       :active="active"
+      :secondary="secondary"
+      :focused-pane="focusedPane"
       :opening-file-id="openingFileId"
       :preview-opened-at="previewOpenedAt"
       :waiting-for-files="waitingForFiles"
@@ -74,10 +82,14 @@ provideNotificationPolicy(() => showSettings.value || showLanguageMapping.value 
       @close="closeTab"
       @open="openFiles"
       @settings="showSettings = true"
+      @toggle-split="toggleSplit"
+      @swap-split="swapSplit"
+      @focus-pane="focusPane"
       @start-drag="startDrag"
       @end-drag="endDrag"
       @drop-tab="dropTab"
       @wheel="onTabsWheel"
+      @replace-file="replaceTab"
     />
     <div v-if="error" class="action-error" role="alert">
       {{ error }}<button @click="error = ''">关闭</button>

@@ -75,6 +75,7 @@ export const LANGUAGE_NAMES: Record<LanguageId, string> = Object.fromEntries(
 
 export const PROTECTED_NON_TEXT_EXTENSIONS: Readonly<Record<string, string>> = {
   pdf: 'PDF 预览器',
+  ofd: 'OFD 预览器',
   doc: 'Word 预览器',
   docx: 'Word 预览器',
   xls: 'Excel 预览器',
@@ -90,6 +91,9 @@ export const PROTECTED_NON_TEXT_EXTENSIONS: Readonly<Record<string, string>> = {
   gif: '图片预览器',
   bmp: '图片预览器',
   svg: '图片预览器',
+  tif: 'TIFF 预览器',
+  tiff: 'TIFF 预览器',
+  zip: '压缩包预览器',
 };
 
 const CODE_EXT_LANG: Record<(typeof codeExtensions)[number], LanguageId> = {

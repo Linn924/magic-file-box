@@ -1,0 +1,48 @@
+.tiff-pane {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tiff-tools.filebar-inline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.tiff-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+  background: var(--stage);
+}
+
+.tiff-host {
+  min-width: max-content;
+}
+
+.tiff-page {
+  position: relative;
+  margin: 0 auto 24px;
+  background: #ffffff;
+  box-shadow: 0 3px 18px #1d2d4924;
+  overflow: hidden;
+}
+
+.tiff-page-placeholder {
+  background: var(--well);
+}
+
+.tiff-canvas {
+  display: block;
+}
+
+html[data-theme="dark"] .tiff-page {
+  box-shadow: 0 4px 18px rgb(0 0 0 / 34%);
+}
+
+html[data-theme="dark"][data-soft-paper="true"] .preview-tab .tiff-page {
+  filter: brightness(0.90) contrast(0.97);
+}

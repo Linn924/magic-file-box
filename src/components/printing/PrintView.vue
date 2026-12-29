@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref } from "vue";
+import { PRINTABLE_EXCEL_EXTS, PRINTABLE_IMAGE_EXTS, PRINTABLE_TIFF_EXTS } from "@shared/printing";
 import type { PrintRenderer, PrintRenderContext } from "@/types/printing";
 const host = ref<HTMLElement>();
 let disposed = false;
@@ -17,12 +18,21 @@ onMounted(async () => {
       isDisposed: () => disposed,
       ready: () => window.localPreview.printReady(undefined, jobToken),
     };
+    const ext = String(job.file.ext || "").toLowerCase();
     const create =
-      job.file.ext === "pdf"
+      ext === "pdf"
         ? (await import("@/modules/pdf/printing")).createPdfPrintRenderer
-        : job.file.ext === "docx"
-          ? (await import("@/modules/word/printing")).createWordPrintRenderer
-          : (await import("@/modules/image/printing")).createImagePrintRenderer;
+        : ext === "ofd"
+          ? (await import("@/modules/ofd/printing")).createOfdPrintRenderer
+          : ext === "docx"
+            ? (await import("@/modules/word/printing")).createWordPrintRenderer
+            : PRINTABLE_EXCEL_EXTS.has(ext)
+              ? (await import("@/modules/excel/printing")).createExcelPrintRenderer
+              : PRINTABLE_TIFF_EXTS.has(ext)
+                ? (await import("@/modules/tiff/printing")).createTiffPrintRenderer
+                : PRINTABLE_IMAGE_EXTS.has(ext)
+                  ? (await import("@/modules/image/printing")).createImagePrintRenderer
+                  : (await import("@/modules/text/printing")).createTextPrintRenderer;
     if (disposed) return;
     renderer = create(context);
     await renderer.render(job);

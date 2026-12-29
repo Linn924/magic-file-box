@@ -1,9 +1,29 @@
 import { BrowserWindow, ipcMain, dialog, shell, type Session } from "electron";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from 'node:crypto';
 import { trusted, protectWindow } from "../security";
-import { preparePreviewFile,loadPreparedFile,retainPreparedFiles,discardUnownedFiles } from "../files";
-import { validatePrintOptions, isVirtualPrinterName, type PdfPrintJob, type PrintSubmitResult } from "@shared/printing";
+import {
+  getLanguageMappings,
+  preparePreviewFile,
+  loadPreparedFile,
+  retainPreparedFiles,
+  discardUnownedFiles,
+  preparedFilePath,
+  preparedMemoryBytes,
+  preparedPdfPassword,
+} from "../files";
+import {
+  PRINTABLE_EXCEL_EXTS,
+  PRINTABLE_IMAGE_EXTS,
+  PRINTABLE_TIFF_EXTS,
+  PRINTABLE_TEXT_EXTS,
+  isPrintableFile,
+  validatePrintOptions,
+  isVirtualPrinterName,
+  type PdfPrintJob,
+  type PrintSubmitResult,
+} from "@shared/printing";
 import { getPrinterCapabilities } from "./capabilities";
 import { setupNativeWinPrintIpc, submitNativeWinPrint } from "./nativeWinPrint";
 interface ActiveJob {
@@ -45,8 +65,8 @@ export function setupPrinting(local: Session) {
     return await getPrinterCapabilities(deviceName, refresh === true);
   });
   ipcMain.handle("print:drop",async(event,paths:unknown)=>{trusted(event);if(!Array.isArray(paths)||paths.some(p=>typeof p!=="string"||!path.isAbsolute(p)))throw Error("请只拖入本机文件。");
-    const allowed=new Set(["pdf","png","jpg","jpeg","webp","gif","bmp","svg","docx"]);
-    if(paths.some(name=>!allowed.has(path.extname(name).slice(1).toLowerCase())))throw Error('支持 PDF、图片和 DOCX。');
+    const rules = getLanguageMappings();
+    if(paths.some(filePath=>!isPrintableFile({name:path.basename(filePath),ext:path.extname(filePath).slice(1).toLowerCase()},rules)))throw Error('当前文件格式暂不支持打印。');
     const files=[];for(const name of paths)files.push(await preparePreviewFile(name));
     if(event.sender.isDestroyed()){discardUnownedFiles(files);throw Error('打印窗口已关闭。');}
     retainPreparedFiles(event.sender.id,files);return files;});
@@ -84,10 +104,24 @@ export function setupPrinting(local: Session) {
         title: "选择要打印的文件",
         properties: ["openFile", "multiSelections"],
         filters: [
-          { name: "可打印", extensions: ["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "docx"] },
-          { name: "PDF", extensions: ["pdf"] },
-          { name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"] },
+          {
+            name: "可打印",
+            extensions: [
+              "pdf",
+              "ofd",
+              "docx",
+              ...PRINTABLE_IMAGE_EXTS,
+              ...PRINTABLE_TIFF_EXTS,
+              ...PRINTABLE_EXCEL_EXTS,
+              ...PRINTABLE_TEXT_EXTS,
+            ],
+          },
+          { name: "PDF 与 OFD", extensions: ["pdf", "ofd"] },
           { name: "Word", extensions: ["docx"] },
+          { name: "表格", extensions: [...PRINTABLE_EXCEL_EXTS] },
+          { name: "Markdown 与文本", extensions: ["md", "txt", "log", "json"] },
+          { name: "图片", extensions: [...PRINTABLE_IMAGE_EXTS, ...PRINTABLE_TIFF_EXTS] },
+          { name: "全部文件", extensions: ["*"] },
         ],
       },
     );
@@ -98,27 +132,50 @@ export function setupPrinting(local: Session) {
     retainPreparedFiles(event.sender.id,files);
     return files;
   });
-  const printable = new Set(["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "docx"]);
   ipcMain.handle("print:submit", async (event, value: PdfPrintJob) => {
     trusted(event);
     const options = validatePrintOptions(value?.options);
     const owner = event.sender;
     const run = queue.then(async () => {
     if(owner.isDestroyed())throw Error('预览窗口已关闭。');
-    const file = value?.file && await loadPreparedFile(value.file,undefined,true);
     if (
-      !file ||
-      !printable.has(file.ext) ||
-      !(file.bytes instanceof Uint8Array) ||
-      file.bytes.length > 100 * 1024 * 1024
-    )
-      throw Error("只支持有效的 PDF、图片或 DOCX 文件。");
-    if (file.ext === "pdf" && new TextDecoder().decode(file.bytes.slice(0, 1024)).indexOf("%PDF-") < 0)
-      throw Error("只支持有效的 PDF 文件。");
-    const printers = await event.sender.getPrintersAsync();
-    if (!printers.some((p) => p.name === options.deviceName))
-      throw Error("打印机不可用，请重新选择。");
-    if (file.ext === "pdf" && process.platform === "win32" && options.useSystemDialog !== true) {
+      value?.file?.ext === "pdf" &&
+      process.platform === "win32" &&
+      options.useSystemDialog !== true
+    ) {
+      const sourcePdfPath = preparedFilePath(owner.id, value.file.id);
+      const sourcePdfBytes = sourcePdfPath ? undefined : preparedMemoryBytes(owner.id, value.file.id);
+      if (sourcePdfPath) {
+        const handle = await open(sourcePdfPath, "r");
+        try {
+          const stat = await handle.stat();
+          if (!stat.isFile() || stat.size <= 0) {
+            throw Error("只支持有效的 PDF 文件。");
+          }
+          if (stat.size > 2 * 1024 * 1024 * 1024) {
+            throw Error("PDF 文件超过 2 GiB 原生打印支持上限。");
+          }
+          const header = Buffer.alloc(Math.min(stat.size, 1024));
+          const { bytesRead } = await handle.read(header, 0, header.length, 0);
+          if (header.subarray(0, bytesRead).toString("latin1").indexOf("%PDF-") < 0) {
+            throw Error("只支持有效的 PDF 文件。");
+          }
+        } finally {
+          await handle.close();
+        }
+      } else if (sourcePdfBytes) {
+        if (
+          sourcePdfBytes.byteLength <= 0 ||
+          new TextDecoder().decode(sourcePdfBytes.subarray(0, 1024)).indexOf("%PDF-") < 0
+        ) {
+          throw Error("只支持有效的 PDF 文件。");
+        }
+      } else {
+        throw Error("来源文件已关闭。");
+      }
+      const printers = await event.sender.getPrintersAsync();
+      if (!printers.some((p) => p.name === options.deviceName))
+        throw Error("打印机不可用，请重新选择。");
       const abortController = new AbortController();
       const abort = () => abortController.abort();
       owner.once("destroyed", abort);
@@ -128,11 +185,11 @@ export function setupPrinting(local: Session) {
         if (abortController.signal.aborted) return { status: "cancelled" };
         return await submitNativeWinPrint({
           options,
-          documentName: file.name,
+          documentName: value.file.name,
           capabilities,
           signal: abortController.signal,
-          sourcePdfBytes: file.bytes,
-          password: file.view?.pdfPassword,
+          ...(sourcePdfPath ? { sourcePdfPath } : { sourcePdfBytes }),
+          password: preparedPdfPassword(owner.id, value.file.id) || value.file.view?.pdfPassword,
         });
       } catch (err) {
         if (abortController.signal.aborted) return { status: "cancelled" };
@@ -146,6 +203,22 @@ export function setupPrinting(local: Session) {
         owner.removeListener("destroyed", abort);
       }
     }
+    const file = value?.file && await loadPreparedFile(value.file,undefined,true);
+    if (file?.ext === "pdf" && options.useSystemDialog === true && file.error?.includes("128 MiB")) {
+      throw Error("文件超过系统打印对话框 128 MiB 缓冲上限，请取消勾选「使用系统打印对话框」改用原生矢量打印。");
+    }
+    if (
+      !file ||
+      !isPrintableFile(file, getLanguageMappings()) ||
+      !(file.bytes instanceof Uint8Array) ||
+      file.bytes.length > 100 * 1024 * 1024
+    )
+      throw Error("只支持有效的可打印文件（PDF、DOCX、图片、表格、Markdown 或文本）。");
+    if (file.ext === "pdf" && new TextDecoder().decode(file.bytes.slice(0, 1024)).indexOf("%PDF-") < 0)
+      throw Error("只支持有效的 PDF 文件。");
+    const printers = await event.sender.getPrintersAsync();
+    if (!printers.some((p) => p.name === options.deviceName))
+      throw Error("打印机不可用，请重新选择。");
     return new Promise<PrintSubmitResult>((resolve, reject) => {
           if (owner.isDestroyed()) {
             reject(Error("预览窗口已关闭。"));

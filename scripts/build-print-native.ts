@@ -25,6 +25,10 @@ const CS_SOURCE = path.resolve("electron/printing/winVectorPrint.cs");
 const SELF_SCRIPT = path.resolve("scripts/build-print-native.ts");
 const CSC_EXE =
   "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe";
+const SYSTEM_PRINTING_DLL =
+  "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\WPF\\System.Printing.dll";
+const REACH_FRAMEWORK_DLL =
+  "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\WPF\\ReachFramework.dll";
 
 const REQUIRED_ENTRIES = new Map<string, string>([
   ["bin/pdfium.dll", "bin/pdfium.dll"],
@@ -186,6 +190,9 @@ export async function buildPrintNative(): Promise<void> {
   if (!existsSync(CSC_EXE)) {
     throw Error(`Missing Windows .NET C# compiler: ${CSC_EXE}`);
   }
+  if (!existsSync(SYSTEM_PRINTING_DLL) || !existsSync(REACH_FRAMEWORK_DLL)) {
+    throw Error("Missing Windows .NET WPF System.Printing assemblies.");
+  }
   if (!existsSync(CS_SOURCE)) {
     throw Error(`Missing native vector print source: ${CS_SOURCE}`);
   }
@@ -212,6 +219,8 @@ export async function buildPrintNative(): Promise<void> {
         "/r:System.dll",
         "/r:System.Drawing.dll",
         "/r:System.Web.Extensions.dll",
+        `/r:${SYSTEM_PRINTING_DLL}`,
+        `/r:${REACH_FRAMEWORK_DLL}`,
         CS_SOURCE,
       ],
       { encoding: "utf8", windowsHide: true },

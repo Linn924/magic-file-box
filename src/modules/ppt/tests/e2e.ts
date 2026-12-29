@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
-import {existsSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import type { Suite } from "../../../../tests/context";
 import { checkContinuous } from "../../../../tests/continuous";
 import { setZoom } from "../../../../tests/zoomHelper";
@@ -49,6 +51,63 @@ const suite: Suite = async (c) => {
     await checkContinuous(c, win, ".slide-scroll");
     await c.snapshot(win, name === "legacy.ppt" ? "ppt-legacy" : "pptx");
     c.close(win);
+  }
+  const pptTempDir = mkdtempSync(path.join(tmpdir(), 'mfb-ppt-meta-'));
+  try {
+    const zip = await JSZip.loadAsync(readFileSync(c.fixture('presentation.pptx')));
+    for (const fileName of Object.keys(zip.files)) {
+      const m = fileName.match(/^ppt\/slides\/slide(\d+)\.xml$/);
+      if (!m) continue;
+      const source = await zip.file(fileName)!.async('string');
+      zip.file(
+        fileName,
+        source.replace(/<a:t>[^<]*<\/a:t>/g, `<a:t>AUDIT-SLIDE-${m[1]}</a:t>`),
+      );
+    }
+    const pptPath = path.join(pptTempDir, 'nav-search-audit.pptx');
+    writeFileSync(pptPath, await zip.generateAsync({ type: 'nodebuffer' }));
+    const pptWin = await c.program.openPath(pptPath);
+    try {
+      await c.check(
+        pptWin,
+        'PPT nav & search controls ready',
+        "document.querySelector('.preview-body')?.dataset.loadPhase === 'ready' && !!document.querySelector('.ppt-nav-toggle') && !!document.querySelector('.ppt-search-toggle')",
+      );
+      await c.check(
+        pptWin,
+        'PPT omits notes UI when not needed',
+        "!document.querySelector('.ppt-notes-toggle,.ppt-notes-panel')",
+      );
+      await c.click(pptWin, '.ppt-nav-toggle');
+      await c.check(
+        pptWin,
+        'PPT thumbnail sidebar lists slides',
+        "document.querySelectorAll('.ppt-thumb-item').length >= 2",
+      );
+      await c.evaluate(pptWin, "document.querySelectorAll('.ppt-thumb-item')[1]?.click()");
+      await c.check(
+        pptWin,
+        'clicking PPT thumbnail jumps to target slide',
+        "document.querySelector('.page-nav input')?.value === '2'",
+      );
+      await c.click(pptWin, '.ppt-nav-toggle');
+      await c.click(pptWin, '.ppt-search-toggle');
+      const searchPpt = async (val: string) =>
+        c.evaluate(
+          pptWin,
+          `(()=>{const i=document.querySelector('.ppt-search-input');i.value=${JSON.stringify(val)};i.dispatchEvent(new Event('input',{bubbles:true}));})()`,
+        );
+      await searchPpt('AUDIT-SLIDE-2');
+      await c.check(
+        pptWin,
+        'PPT search finds slide body text and navigates to matching slide',
+        "document.querySelector('.ppt-search-count')?.textContent.includes('1 /') && document.querySelector('.page-nav input')?.value === '2'",
+      );
+    } finally {
+      c.close(pptWin);
+    }
+  } finally {
+    rmSync(pptTempDir, { recursive: true, force: true });
   }
 };
 export default suite;

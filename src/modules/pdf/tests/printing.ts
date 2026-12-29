@@ -207,13 +207,34 @@ const suite: Suite = async (c) => {
     await c.click(win, ".print-more-toggle");
     await c.check(
       win,
-      "print scale and page order controls exist inside more options",
-      "!!document.querySelector('[aria-label=打印缩放]') && !!document.querySelector('[aria-label=打印页序]') && document.body.textContent.includes('适合纸张') && document.body.textContent.includes('仅缩小')",
+      "print scale, page order and N-up controls exist inside more options",
+      "!!document.querySelector('[aria-label=打印缩放]') && !!document.querySelector('[aria-label=打印页序]') && !!document.querySelector('[aria-label=每页版数]') && document.body.textContent.includes('适合纸张') && document.body.textContent.includes('2 合 1')",
+    );
+    await c.check(
+      win,
+      "multi-page PDF preview pager flips to sheet 2",
+      "document.querySelector('.paper-pager-text')?.textContent?.trim()==='1 / 2 张'",
+    );
+    await c.click(win, ".paper-pager-btn[aria-label=下一张预览]");
+    await c.check(
+      win,
+      "PDF paper preview shows page 2 after paging",
+      "document.querySelector('.paper-pager-text')?.textContent?.trim()==='2 / 2 张'",
     );
     await c.check(
       win,
       "system printer queue button present",
       "!!document.querySelector('.open-print-queue')",
+    );
+    // Test 2-up imposition selection inside more options, then submit A5 + Tray 2
+    await c.evaluate(
+      win,
+      "(()=>{const n=document.querySelector('[aria-label=每页版数]');n.value='2';n.dispatchEvent(new Event('change',{bubbles:true}))})()",
+    );
+    await c.check(
+      win,
+      "selecting 2-up disables scale selector, updates summary and collapses 2 pages onto 1 sheet",
+      "document.querySelector('[aria-label=打印缩放]')?.disabled===true && document.querySelector('.print-more-summary')?.textContent.includes('2合1') && !document.querySelector('.paper-pager')",
     );
     // Select A5 + Tray 1 (loaded A4) -> verify A5 defaults to landscape & mismatch warning suggests Tray 2 with quick fix
     await c.evaluate(
@@ -253,6 +274,7 @@ const suite: Suite = async (c) => {
       rec0.payload.paperKind !== 11 ||
       rec0.payload.trayId !== 258 ||
       rec0.payload.landscape !== true ||
+      rec0.payload.pagesPerSheet !== 2 ||
       JSON.stringify(rec0.payload.pages) !== "[1,2]" ||
       rec0.pdfPageCount !== 2 ||
       rec0.pdfByteLength <= 0
@@ -263,7 +285,11 @@ const suite: Suite = async (c) => {
     if (rec0.jobDir && existsSync(rec0.jobDir)) {
       throw Error("Native print temp folder was not cleaned up: " + rec0.jobDir);
     }
-    c.pass("A5 defaults to landscape, + Tray 2 submits native vector PDF paperKind=11, trayId=258 and cleans up temp dir");
+    c.pass("A5 2-up defaults to landscape, + Tray 2 submits native vector PDF paperKind=11, trayId=258, pagesPerSheet=2");
+    await c.evaluate(
+      win,
+      "(()=>{const n=document.querySelector('[aria-label=每页版数]');n.value='1';n.dispatchEvent(new Event('change',{bubbles:true}))})()",
+    );
 
     // Verify system print dialog fallback routes to wc.print({ silent: false }) with 300 DPI fallback canvas
     await c.evaluate(
@@ -626,11 +652,18 @@ const suite: Suite = async (c) => {
       "document.querySelectorAll('.print-file-card').length>40",
     );
     c.close(win);
+    const oldDoc = await c.open("legacy.doc");
+    await c.check(
+      oldDoc,
+      "legacy DOC and unsupported formats have no print action",
+      "!document.querySelector('.pdf-print-button,.file-print-button')",
+    );
+    c.close(oldDoc);
     const text = await c.open("text.txt");
     await c.check(
       text,
-      "other formats have no print action",
-      "!document.querySelector('.pdf-print-button')",
+      "text format exposes print action",
+      "!!document.querySelector('.file-print-button')",
     );
     c.close(text);
     const img = await c.open("image.png");
@@ -867,6 +900,39 @@ const suite: Suite = async (c) => {
     c.pass("file switch released PDF ranges, bytes read "+delta);
     c.close(resultPanel);
     c.close(resultPreview);
+
+    // Verify direct Windows native vector printing for >16 MiB file-backed large PDF
+    printTestDriver.capabilitiesByPrinter["test-printer"] = printTestDriver.defaultCapabilities();
+    const largePreview = await c.open("pdf-range-lifecycle-v1.pdf");
+    await c.click(largePreview, ".pdf-print-button");
+    const largePanel = await waitPrintPanel();
+    const beforeLargeNative = printTestDriver.nativePrints.length;
+    await c.check(
+      largePanel,
+      "large file-backed PDF print ready",
+      "!!document.querySelector('.print-go:not(:disabled)') && document.querySelector('.paper-caption')?.textContent.includes('4 页')",
+    );
+    await c.click(largePanel, ".print-go");
+    await c.check(
+      largePanel,
+      "large file-backed PDF submits directly via streaming native print",
+      "document.querySelector('.print-status.submitted')?.textContent.includes('已提交到系统队列')",
+    );
+    const largeRec = printTestDriver.nativePrints.at(-1);
+    if (
+      !largeRec ||
+      printTestDriver.nativePrints.length !== beforeLargeNative + 1 ||
+      largeRec.layoutMode !== "source" ||
+      largeRec.pdfPageCount !== 4 ||
+      largeRec.payload.pdfFile !== large ||
+      (largeRec.jobDir && existsSync(largeRec.jobDir)) ||
+      !existsSync(large)
+    ) {
+      throw Error("Large PDF streaming native print check failed: " + JSON.stringify(largeRec));
+    }
+    c.pass("24 MiB file-backed PDF prints directly via streaming native reader without temp copy");
+    c.close(largePanel);
+    c.close(largePreview);
     await c.pause(1700);
     if (
       BrowserWindow.getAllWindows().some((w) =>

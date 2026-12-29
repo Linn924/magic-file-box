@@ -30,7 +30,7 @@ const suite:Suite=async c=>{
     await c.check(win,'file-backed PDF draws real nonwhite page pixels',"(()=>{const canvas=document.querySelector('.pdf-page canvas');if(!canvas||canvas.width<100)return false;const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;for(let i=0;i<pixels.length;i+=16)if(pixels[i]<120&&pixels[i+3]>200)return true;return false})()");
     const ready=c.program.previewResourceStats();assert.ok(ready.sourceBytesRead-initial.sourceBytesRead<16*1024*1024,'first viewport must not read all 24 MiB of the source');assert.ok(ready.sourceSessions>initial.sourceSessions);assert.ok(ready.sourceMaxRange<=1024*1024);
     c.pass('large PDF uses bounded range reads rather than loading its attachment');
-    await c.check(win,'file-backed PDF hides the unsupported print entry',"!document.querySelector('.pdf-print-button')");
+    await c.check(win,'file-backed PDF exposes native vector print entry',"!!document.querySelector('.pdf-print-button:not(:disabled)')");
     const id=await c.evaluate<string>(win,"document.querySelector('.preview-tab').dataset.fileId"),token='pdf-audit-range-owner-token';
     await c.evaluate(win,`window.localPreview.openFileSource(${JSON.stringify(id)},${JSON.stringify(token)})`);
     try{

@@ -113,6 +113,12 @@ const bridge: DesktopBridge = {
       files.map((file) => webUtils.getPathForFile(file)),
     ),
   consume: () => ipcRenderer.invoke("preview:consume"),
+  siblingInfo: (id) => ipcRenderer.invoke("preview:sibling-info", id),
+  openSibling: (id, direction) => ipcRenderer.invoke("preview:open-sibling", id, direction),
+  checkFileChanged: (id) => ipcRenderer.invoke("preview:check-changed", id),
+  refreshFile: (id, ignoreOnly) => ipcRenderer.invoke("preview:refresh-file", id, ignoreOnly === true),
+  openMemoryFile: (parentId, name, bytes, openTab) =>
+    ipcRenderer.invoke("preview:open-memory-file", parentId, name, bytes, openTab !== false),
   close: () => ipcRenderer.send("preview:close"),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   setSettings: (settings) => ipcRenderer.invoke("settings:set", settings),

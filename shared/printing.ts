@@ -1,4 +1,47 @@
+import { codeExtensions } from "./codeFormats";
+import type { PreviewFile } from "./contracts";
+import { resolveLanguageMapping, type LanguageMappingRule } from "./languageMapping";
+
 export type PrintPaperSize = "A4" | "A3" | "A5" | "A6" | "Letter" | "Legal";
+export const PRINTABLE_IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"]);
+export const PRINTABLE_TIFF_EXTS = new Set(["tif", "tiff"]);
+export const PRINTABLE_EXCEL_EXTS = new Set(["xlsx", "xls", "csv", "tsv"]);
+export const PRINTABLE_TEXT_EXTS = new Set([
+  "txt",
+  "text",
+  "log",
+  "md",
+  "json",
+  "jsonc",
+  "json5",
+  "xml",
+  "ini",
+  "toml",
+  "yaml",
+  "yml",
+  ...codeExtensions,
+]);
+
+export function isPrintableFile(
+  file?: Pick<PreviewFile, "ext" | "name" | "source"> | null,
+  rules: readonly LanguageMappingRule[] = [],
+): boolean {
+  if (!file) return false;
+  if (file.source && file.source.kind !== "pdf") return false;
+  const ext = String(file.ext || "").toLowerCase();
+  if (
+    ext === "pdf" ||
+    ext === "ofd" ||
+    ext === "docx" ||
+    PRINTABLE_IMAGE_EXTS.has(ext) ||
+    PRINTABLE_TIFF_EXTS.has(ext) ||
+    PRINTABLE_EXCEL_EXTS.has(ext) ||
+    PRINTABLE_TEXT_EXTS.has(ext)
+  ) {
+    return true;
+  }
+  return Boolean(file.name && resolveLanguageMapping(file.name, rules).kind === "rule");
+}
 export const STANDARD_PAPER_DMPAPER: Record<PrintPaperSize, number> = {
   Letter: 1,
   Legal: 5,
@@ -45,7 +88,6 @@ export function isVirtualPrinterName(name: string): boolean {
   return VIRTUAL_PRINTER_RE.test(String(name || ""));
 }
 export interface PrintSubmitResult { status:'submitted'|'cancelled'|'failed'; reason?:string }
-import type { PreviewFile } from "./contracts";
 export interface Printer {
   name: string;
   displayName: string;
@@ -56,6 +98,7 @@ export interface Printer {
 }
 export type PrintScale = "fit" | "actual" | "shrink";
 export type PrintPageOrder = "forward" | "reverse" | "odd" | "even";
+export type PrintPagesPerSheet = 1 | 2 | 4;
 export type PaperHintLevel = "info" | "warn" | null;
 export interface PaperSupportHint {
   level: NonNullable<PaperHintLevel>;
@@ -179,6 +222,8 @@ export interface PdfPrintOptions {
   scale: PrintScale;
   /** Page sequence after range filter. */
   pageOrder: PrintPageOrder;
+  /** Logical pages imposed per physical sheet (1, 2, or 4). */
+  pagesPerSheet?: PrintPagesPerSheet;
   /** Paper tray key ("auto", "bin:<id>", or "schema:<name>"). */
   tray?: string;
   /** When true, open the OS print dialog instead of silent native submission. */
@@ -200,6 +245,7 @@ export const printDefaults: PdfPrintOptions = {
   range: "",
   scale: "fit",
   pageOrder: "forward",
+  pagesPerSheet: 1,
   tray: "auto",
   useSystemDialog: false,
 };
@@ -207,6 +253,7 @@ const papers = ["A4", "A3", "A5", "A6", "Letter", "Legal"] as const;
 const duplexes = ["simplex", "longEdge", "shortEdge"] as const;
 const scales = ["fit", "actual", "shrink"] as const;
 const orders = ["forward", "reverse", "odd", "even"] as const;
+const pagesPerSheetChoices = [1, 2, 4] as const;
 const trayPattern = /^(auto|bin:\d+|schema:[\w:.-]+)$/;
 export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
   const trayValid =
@@ -218,6 +265,10 @@ export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
   const systemDialogValid =
     value?.useSystemDialog === undefined ||
     typeof value.useSystemDialog === "boolean";
+  const nupRaw = value?.pagesPerSheet;
+  const nupValid =
+    nupRaw === undefined ||
+    pagesPerSheetChoices.includes(nupRaw as PrintPagesPerSheet);
   if (
     !value ||
     typeof value.deviceName !== "string" ||
@@ -234,7 +285,8 @@ export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
     typeof value.range !== "string" ||
     value.range.length > 500 ||
     !trayValid ||
-    !systemDialogValid
+    !systemDialogValid ||
+    !nupValid
   )
     throw Error("请检查打印机、份数和纸张设置。");
   return {
@@ -247,6 +299,7 @@ export function validatePrintOptions(value: PdfPrintOptions): PdfPrintOptions {
     range: value.range,
     scale: value.scale ?? "fit",
     pageOrder: value.pageOrder ?? "forward",
+    pagesPerSheet: value.pagesPerSheet ?? 1,
     tray: value.tray || "auto",
     useSystemDialog: Boolean(value.useSystemDialog),
   };
@@ -273,6 +326,25 @@ export function applyPageOrder(
   if (order === "even") return pages.filter((n) => n % 2 === 0);
   if (order === "reverse") return [...pages].reverse();
   return pages;
+}
+export function nupGrid(
+  pagesPerSheet: PrintPagesPerSheet = 1,
+  landscape = false,
+): { cols: number; rows: number } {
+  if (pagesPerSheet === 4) return { cols: 2, rows: 2 };
+  if (pagesPerSheet === 2) return landscape ? { cols: 2, rows: 1 } : { cols: 1, rows: 2 };
+  return { cols: 1, rows: 1 };
+}
+export function sheetGroups<T>(
+  pages: readonly T[],
+  pagesPerSheet: PrintPagesPerSheet = 1,
+): T[][] {
+  const n = pagesPerSheet === 2 || pagesPerSheet === 4 ? pagesPerSheet : 1;
+  const groups: T[][] = [];
+  for (let i = 0; i < pages.length; i += n) {
+    groups.push(pages.slice(i, i + n));
+  }
+  return groups;
 }
 /** PDF pages already carry their own margins; native printing bounds to hardware printable area. */
 export function contentBoxMm(paper: { width: number; height: number }) {

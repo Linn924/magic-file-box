@@ -21,6 +21,8 @@ export function useApplication() {
   const files = shallowRef<PreviewFile[]>([]);
   const updateLocked=useUpdateRestart();
   const active = ref("");
+  const secondary = ref("");
+  const focusedPane = ref<"primary" | "secondary">("primary");
   const showSettings = ref(false);
   const showLanguageMapping = ref(false);
   const languageMappingDraft = ref<LanguageMappingDraft | null>(null);
@@ -66,7 +68,9 @@ export function useApplication() {
     try {
       const file = await window.localPreview.claim(id);
       files.value = [...files.value, file];
+      if (secondary.value === id) secondary.value = "";
       active.value = id;
+      focusedPane.value = "primary";
       tabAlignMode = "center";
       await nextTick();
       void alignActiveTab("center");
@@ -96,7 +100,10 @@ export function useApplication() {
     const fresh = added.filter((f) => !known.has(f.id));
     if (!fresh.length) return;
     files.value = [...files.value, ...fresh];
-    active.value = fresh[fresh.length - 1].id;
+    const nextId = fresh[fresh.length - 1].id;
+    if (secondary.value === nextId) secondary.value = "";
+    active.value = nextId;
+    focusedPane.value = "primary";
     tabAlignMode = "center";
     void alignActiveTab("center");
   }
@@ -138,16 +145,78 @@ export function useApplication() {
       dragging.value = false;
     }
   }
+  function focusedFileId(): string {
+    return secondary.value && focusedPane.value === "secondary"
+      ? secondary.value
+      : active.value;
+  }
   function closeTab(id: string) {
     window.localPreview.release(id);
     const index = files.value.findIndex((f) => f.id === id);
     files.value = files.value.filter((f) => f.id !== id);
-    if (active.value === id)
+    if (secondary.value) {
+      if (id === active.value) {
+        active.value = secondary.value;
+        secondary.value = "";
+        focusedPane.value = "primary";
+      } else if (id === secondary.value) {
+        secondary.value = "";
+        focusedPane.value = "primary";
+      }
+      if (files.value.length < 2) {
+        secondary.value = "";
+        focusedPane.value = "primary";
+      }
+    } else if (active.value === id) {
       active.value =
         files.value[Math.min(index, files.value.length - 1)]?.id || "";
+    }
     tabAlignMode = "nearest";
     void alignActiveTab("nearest");
     if (!files.value.length) window.localPreview.close();
+  }
+  function replaceTab(oldId: string, nextFile: PreviewFile) {
+    const index = files.value.findIndex((f) => f.id === oldId);
+    if (index < 0) {
+      window.localPreview.release(nextFile.id);
+      return;
+    }
+    const list = [...files.value];
+    list[index] = nextFile;
+    files.value = list;
+    if (active.value === oldId) active.value = nextFile.id;
+    else if (secondary.value === oldId) secondary.value = nextFile.id;
+    window.localPreview.release(oldId);
+    tabAlignMode = "nearest";
+    void alignActiveTab("nearest");
+  }
+  function toggleSplit() {
+    if (secondary.value) {
+      if (focusedPane.value === "secondary") active.value = secondary.value;
+      secondary.value = "";
+      focusedPane.value = "primary";
+      void alignActiveTab("nearest");
+      return;
+    }
+    if (files.value.length < 2) return;
+    const i = Math.max(0, activeIndex());
+    const peer = files.value[(i + 1) % files.value.length];
+    if (!peer || peer.id === active.value) return;
+    secondary.value = peer.id;
+    focusedPane.value = "primary";
+    void alignActiveTab("nearest");
+  }
+  function swapSplit() {
+    if (!secondary.value) return;
+    const prevActive = active.value;
+    active.value = secondary.value;
+    secondary.value = prevActive;
+    focusedPane.value = focusedPane.value === "primary" ? "secondary" : "primary";
+    void alignActiveTab("nearest");
+  }
+  function focusPane(pane: "primary" | "secondary") {
+    if (!secondary.value) return;
+    focusedPane.value = pane;
   }
   function reorder(id: string) {
     if (!draggedTab || draggedTab === id) return;
@@ -174,9 +243,23 @@ export function useApplication() {
     return true;
   }
   function selectTab(id: string) {
-    if (active.value === id) return;
+    if (!secondary.value) {
+      if (active.value === id) return;
+      tabAlignMode = "nearest";
+      active.value = id;
+      void alignActiveTab("nearest");
+      return;
+    }
+    if (id === active.value) {
+      focusedPane.value = "primary";
+    } else if (id === secondary.value) {
+      focusedPane.value = "secondary";
+    } else if (focusedPane.value === "secondary") {
+      secondary.value = id;
+    } else {
+      active.value = id;
+    }
     tabAlignMode = "nearest";
-    active.value = id;
     void alignActiveTab("nearest");
   }
   /** Wheel over tab bar cycles files; strip centers the new active tab. */
@@ -205,12 +288,45 @@ export function useApplication() {
       void openFiles();
     } else if (event.ctrlKey && event.key.toLowerCase() === "w") {
       event.preventDefault();
-      if (active.value) closeTab(active.value);
+      const target = focusedFileId();
+      if (target) closeTab(target);
     } else if (event.ctrlKey && event.key === "Tab") {
       event.preventDefault();
       switchTabBy(event.shiftKey ? -1 : 1);
+    } else if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key === "\\" &&
+      isPreview &&
+      files.value.length >= 2
+    ) {
+      event.preventDefault();
+      toggleSplit();
+    } else if (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+      isPreview &&
+      focusedFileId() &&
+      !(
+        event.target instanceof HTMLElement &&
+        event.target.closest("input,textarea,select,[contenteditable]")
+      )
+    ) {
+      event.preventDefault();
+      window.dispatchEvent(
+        new CustomEvent("preview:step-sibling", {
+          detail: {
+            id: focusedFileId(),
+            direction: event.key === "ArrowLeft" ? -1 : 1,
+          },
+        }),
+      );
     } else if (event.ctrlKey && event.key.toLowerCase() === "f") {
-      const file = files.value.find((f) => f.id === active.value);
+      const file = files.value.find((f) => f.id === focusedFileId());
       if (file?.ext === "pdf") {
         event.preventDefault();
         window.dispatchEvent(
@@ -229,12 +345,14 @@ export function useApplication() {
     cleanups.push(window.localPreview.onOpenSettings(()=>{showSettings.value=true;}));
     await initializeSettings();
     cleanups.push(window.localPreview.onRemove(closeTab));
-    cleanups.push(window.localPreview.onPreviewIncoming(file=>{if(!files.value.some(f=>f.id===file.id))files.value=[...files.value,file];active.value=file.id;tabAlignMode='center';void alignActiveTab('center');}));
+    cleanups.push(window.localPreview.onPreviewIncoming(file=>{if(!files.value.some(f=>f.id===file.id))files.value=[...files.value,file];if(secondary.value===file.id)secondary.value='';active.value=file.id;focusedPane.value='primary';tabAlignMode='center';void alignActiveTab('center');}));
     cleanups.push(
       window.localPreview.onPreviewPrintFile((file) => {
         if (!files.value.some((f) => f.id === file.id))
           files.value = [...files.value, file];
+        if (secondary.value === file.id) secondary.value = "";
         active.value = file.id;
+        focusedPane.value = "primary";
         tabAlignMode = "center";
         void alignActiveTab("center");
       }),
@@ -278,6 +396,6 @@ export function useApplication() {
   });
 
   function endDrag() { draggedTab = ""; }
-  return {isPreview, waitingForFiles, openingFileId, previewOpenedAt, immersive, files, active, updateLocked, settings, resolvedTheme, showSettings, showLanguageMapping, languageMappingDraft, openLanguageMapping, error, dragging, tabStrip, select, openFiles, enter, leave, drop, startDrag, endDrag, dropTab, closeTab, selectTab, onTabsWheel, save, toggleTheme};
+  return {isPreview, waitingForFiles, openingFileId, previewOpenedAt, immersive, files, active, secondary, focusedPane, updateLocked, settings, resolvedTheme, showSettings, showLanguageMapping, languageMappingDraft, openLanguageMapping, error, dragging, tabStrip, select, openFiles, enter, leave, drop, startDrag, endDrag, dropTab, closeTab, replaceTab, selectTab, toggleSplit, swapSplit, focusPane, onTabsWheel, save, toggleTheme};
 
 }
