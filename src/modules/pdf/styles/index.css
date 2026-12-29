@@ -116,28 +116,57 @@
 }
 /* Text layer: always selectable for copy; independent of search bar. */
 .pdf-text-layer {
+  color-scheme: only light;
   position: absolute;
+  text-align: initial;
   left: 0;
   top: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  line-height: 1;
+  overflow: clip;
   /* The glyphs remain transparent; search marks and selection stay visible. */
   opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
   pointer-events: none;
   z-index: 2;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor, 1) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
 }
-.pdf-text-layer span {
+.pdf-text-layer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.pdf-text-layer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.pdf-text-layer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.pdf-text-layer :is(span, br) {
+  color: transparent;
   position: absolute;
   white-space: pre;
-  transform-origin: 0 0;
-  color: transparent;
+  transform-origin: 0% 0%;
   cursor: text;
   pointer-events: auto;
   user-select: text;
+}
+.pdf-text-layer > :not(.markedContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-text-layer .markedContent {
+  display: contents;
 }
 .pdf-text-layer span::selection {
   background: color-mix(in srgb, var(--accent) 30%, transparent);

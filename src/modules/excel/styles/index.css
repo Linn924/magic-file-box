@@ -314,6 +314,7 @@ html[data-theme="dark"] .excel-filter-badge {
 }
 .excel-text-box{display:block}.excel-text-rotated{display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%}
 .sheet-footer .sheets{flex:1;min-width:80px;min-height:28px;padding:0;border:0;background:transparent;gap:2px}.sheet-footer .sheets button{max-width:150px;overflow:hidden;text-overflow:ellipsis;border-radius:3px 3px 0 0}.sheet-footer .sheets button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sheet-footer>span{white-space:nowrap;font-size:11px}.sheet-footer{gap:8px;flex-shrink:0}
-.spreadsheet td.excel-find-hit{outline:2px solid var(--hit-active-ring);outline-offset:-2px;box-shadow:inset 0 0 0 999px var(--paper-hit-bg)}
+.spreadsheet td.excel-find-match{box-shadow:inset 0 0 0 999px var(--paper-hit-bg)}
+.spreadsheet td.excel-find-hit{outline:2px solid var(--hit-active-ring);outline-offset:-2px;box-shadow:inset 0 0 0 999px var(--paper-hit-active-bg)}
 .spreadsheet td.excel-locate-target{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 14%,transparent)}
 .spreadsheet td.excel-range-cell { box-shadow: inset 0 0 0 2px var(--accent); }

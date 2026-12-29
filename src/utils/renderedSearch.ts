@@ -1,8 +1,8 @@
-export function textMatches(text: string, query: string): Array<{start: number; end: number}> {
+export function textMatches(text: string, query: string, caseSensitive = false): Array<{start: number; end: number}> {
   const value = query.trim();
   if (!value) return [];
   const escaped = Array.from(value, char => '\\^$.*+?()[]{}|'.includes(char) ? '\\' + char : char).join('');
-  return Array.from(text.matchAll(new RegExp(escaped, 'gi')), match => ({start: match.index!, end: match.index! + match[0].length}));
+  return Array.from(text.matchAll(new RegExp(escaped, caseSensitive ? 'g' : 'gi')), match => ({start: match.index!, end: match.index! + match[0].length}));
 }
 
 export function clearRenderedSearch(root: HTMLElement, className: string) {
@@ -11,7 +11,7 @@ export function clearRenderedSearch(root: HTMLElement, className: string) {
 }
 
 /** Match rendered text across inline runs, keeping each block and its formatting intact. */
-export function highlightRenderedText(root: HTMLElement, query: string, options: {className: string; blocks: string; exclude: string}): HTMLElement[][] {
+export function highlightRenderedText(root: HTMLElement, query: string, options: {className: string; blocks: string; exclude: string; caseSensitive?: boolean}): HTMLElement[][] {
   clearRenderedSearch(root, options.className);
   if (!query.trim()) return [];
   const groups = new Map<Element, {text: string; nodes: Array<{node: Text; start: number}>}>();
@@ -25,7 +25,7 @@ export function highlightRenderedText(root: HTMLElement, query: string, options:
   }
   const hits: HTMLElement[][] = [];
   for (const group of groups.values()) {
-    const matches = textMatches(group.text, query), fragments = matches.map(() => [] as HTMLElement[]);
+    const matches = textMatches(group.text, query, options.caseSensitive), fragments = matches.map(() => [] as HTMLElement[]);
     const parts = new Map<Text, Array<{start: number; end: number; hit: number}>>();
     let firstNode = 0;
     for (const [hit, match] of matches.entries()) {

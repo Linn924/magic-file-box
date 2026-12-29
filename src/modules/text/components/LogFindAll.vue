@@ -6,7 +6,7 @@ import {openFileSource,fileSourceError} from '@/services/fileSource';
 import {usePreviewTask} from '@/composables/usePreviewTask';
 import {LOG_RESULT_LIMIT,scanLogMatches,type LogMatchLine,type LogSearchResult} from '../core/logSearch';
 
-const props=defineProps<{file:PreviewFile;query:string;encoding:string;lines?:string[];disabled?:boolean}>();
+const props=defineProps<{file:PreviewFile;query:string;encoding:string;lines?:string[];disabled?:boolean;caseSensitive?:boolean}>();
 const emit=defineEmits<{select:[hit:LogMatchLine];'update:state':[state:{busy:boolean;status:string;count:number;matchedLines:number;selectedIndex:number;totalVisible:number}]}>();
 const task=usePreviewTask(),busy=ref(false),status=ref(''),error=ref(''),page=ref(0),selected=ref(-1);
 const result=shallowRef<LogSearchResult>();
@@ -14,7 +14,7 @@ const visible=computed(()=>result.value?.lines.slice(page.value*50,(page.value+1
 let controller:AbortController|undefined,revision=0;
 function cancel(){revision++;controller?.abort();controller=undefined;if(busy.value)status.value='已取消，结果未完成';busy.value=false;}
 function reset(){cancel();result.value=undefined;status.value='';error.value='';page.value=0;selected.value=-1;}
-watch(()=>[props.query,props.encoding,props.lines],reset,{flush:'sync'});
+watch(()=>[props.query,props.encoding,props.lines,props.caseSensitive],reset,{flush:'sync'});
 watch([busy,status,result,selected],()=>{
   const lines=result.value?.lines??[];
   const selectedIndex=lines.findIndex(item=>item.line===selected.value);
@@ -49,7 +49,7 @@ async function run(){
         }
       }
     }
-    const found=await scanLogMatches(pages(),query,abort.signal,value=>{if(current===revision)result.value=value;});
+    const found=await scanLogMatches(pages(),query,abort.signal,value=>{if(current===revision)result.value=value;},LOG_RESULT_LIMIT,props.caseSensitive);
     if(current!==revision)return;result.value=found;status.value='查找完成';
   }catch(cause){if(current!==revision||abort.signal.aborted)return;status.value='查找未完成';error.value=fileSourceError(cause);}
   finally{await source?.close();release?.();if(current===revision){busy.value=false;controller=undefined;}}

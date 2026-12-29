@@ -8,6 +8,7 @@
 .immersive .pdf-nav,
 .immersive .filebar.idbar,
 .immersive .sheets,
+.immersive [data-preview-group="layout"],
 .immersive .notice {
   display: none;
 }

@@ -10,7 +10,7 @@ import ToolButton from '@/components/ui/ToolButton.vue';
 import PdfNav from "./components/PdfNav.vue";
 import {usePan} from './composables/usePan';
 import { pageTextContent, mappedPdfText } from './core/textCache';
-import { Util } from 'pdfjs-dist';
+import { TextLayer } from 'pdfjs-dist';
 import {resolvePdfDestination} from './core/destination';
 import {usePreviewNotice} from '@/composables/usePreviewNotice';
 import {createPdfSearchReader} from './core/searchSession';
@@ -58,9 +58,7 @@ let textGeometryRevision = 0;
 let textController=new AbortController();
 let textFrame=0;
 let textDisposed=false;
-const measureCanvas=document.createElement('canvas');measureCanvas.width=1;measureCanvas.height=1;
-const measureText=measureCanvas.getContext('2d');
-let measuringFont='';
+const activeTextLayers = new Map<HTMLElement, TextLayer>();
 function cycleRotate() {
   const next = (((rotate.value + 90) % 360) as 0 | 90 | 180 | 270);
   setRotate(next);
@@ -91,54 +89,80 @@ async function runSearch() {
   await search.run();
 }
 
-function markHitsInLayer(layer: HTMLElement, hit: SearchHit | undefined) {
-  if (!hit) return;
+function markPageHits(layer: HTMLElement, pageNumber: number) {
+  layer.querySelectorAll(".pdf-hit").forEach((mark) => {
+    mark.replaceWith(document.createTextNode(mark.textContent || ""));
+  });
+  layer.normalize();
+
+  const pageHits = search.hits.value.filter((h) => h.page === pageNumber);
+  if (!pageHits.length) return;
+  const currentHit = activeHit.value;
   const spans = Array.from(layer.querySelectorAll<HTMLElement>("span"));
-  clearHitMarks();
-  let activeSet = false;
+
   for (const span of spans) {
     const text = span.textContent || "";
     const start = Number(span.dataset.textStart);
     const end = Number(span.dataset.textEnd);
-    if(!Number.isFinite(start)||!Number.isFinite(end))continue;
-    const s = hit.charOffset;
-    const e = hit.charOffset + hit.length;
-    if (e <= start || s >= end) continue;
-    const localStart = Math.max(0, s - start);
-    const localEnd = Math.min(text.length, e - start);
-    if (localEnd <= localStart) continue;
-    const before = text.slice(0, localStart);
-    const mid = text.slice(localStart, localEnd);
-    const after = text.slice(localEnd);
-    span.replaceChildren();
-    if (before) span.append(document.createTextNode(before));
-    const mark = document.createElement("mark");
-    mark.className = "pdf-hit";
-    if (!activeSet) {
-      mark.classList.add("is-active");
-      activeSet = true;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || !text) continue;
+
+    const slices: Array<{ localStart: number; localEnd: number; active: boolean }> = [];
+    for (const hit of pageHits) {
+      const s = hit.charOffset;
+      const e = hit.charOffset + hit.length;
+      if (e <= start || s >= end) continue;
+      const localStart = Math.max(0, s - start);
+      const localEnd = Math.min(text.length, e - start);
+      if (localEnd > localStart) {
+        slices.push({ localStart, localEnd, active: hit === currentHit });
+      }
     }
-    mark.textContent = mid;
-    span.append(mark);
-    if (after) span.append(document.createTextNode(after));
+    if (!slices.length) continue;
+
+    slices.sort((a, b) => a.localStart - b.localStart || a.localEnd - b.localEnd);
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    for (const slice of slices) {
+      const ls = Math.max(cursor, slice.localStart);
+      if (ls >= slice.localEnd) continue;
+      if (ls > cursor) fragment.append(document.createTextNode(text.slice(cursor, ls)));
+      const mark = document.createElement("mark");
+      mark.className = slice.active ? "pdf-hit is-active" : "pdf-hit";
+      mark.textContent = text.slice(ls, slice.localEnd);
+      fragment.append(mark);
+      cursor = slice.localEnd;
+    }
+    if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
+    span.replaceChildren(fragment);
   }
 }
 
 function clearHitMarks() {
   scroll.value?.querySelectorAll('.pdf-hit').forEach(mark=>mark.replaceWith(document.createTextNode(mark.textContent||'')));
+  scroll.value?.querySelectorAll('.pdf-text-layer').forEach(layer=>layer.normalize());
   scroll.value?.querySelectorAll('.pdf-page.is-active-hit').forEach(page=>page.classList.remove('is-active-hit'));
 }
 function highlightActiveHit() {
   const hit = activeHit.value;
-  if (!hit) return;
+  if (!search.hits.value.length) {
+    clearHitMarks();
+    return;
+  }
   void nextTick().then(() => {
-    if(textDisposed||activeHit.value!==hit)return;
-    scroll.value
-      ?.querySelectorAll(".pdf-page.is-active-hit")
-      .forEach((el) => el.classList.remove("is-active-hit"));
-    scroll.value
-      ?.querySelectorAll(".pdf-hit.is-active")
-      .forEach((el) => el.classList.remove("is-active"));
+    if (textDisposed || !search.hits.value.length) return;
+    clearHitMarks();
+    const layers = Array.from(
+      scroll.value?.querySelectorAll<HTMLElement>('.pdf-text-layer[data-built="1"]') || [],
+    );
+    for (const layer of layers) {
+      const pageEl = layer.closest<HTMLElement>(".pdf-page");
+      const pageIdx = pageEl ? Number(pageEl.dataset.page) : NaN;
+      if (!Number.isFinite(pageIdx)) continue;
+      if (highlightPages.value.has(pageIdx)) {
+        markPageHits(layer, pageIdx + 1);
+      }
+    }
+    if (!hit) return;
     const pageEl = scroll.value?.querySelector<HTMLElement>(
       `.pdf-page[data-page="${hit.page - 1}"]`,
     );
@@ -146,17 +170,16 @@ function highlightActiveHit() {
     pageEl.classList.add("is-active-hit");
     const layer = pageEl.querySelector<HTMLElement>(".pdf-text-layer");
     if (layer?.dataset.built === "1") {
-      markHitsInLayer(layer, hit);
       const mark =
         layer.querySelector<HTMLElement>(".pdf-hit.is-active") ||
         layer.querySelector<HTMLElement>(".pdf-hit");
-      if (mark&&searchNavigation===hit) {
-        searchNavigation=undefined;
+      if (mark && searchNavigation === hit) {
+        searchNavigation = undefined;
         mark.scrollIntoView({ block: "center", behavior: "smooth" });
         return;
       }
     }
-    if(searchNavigation===hit)pageEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (searchNavigation === hit) pageEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
 }
 
@@ -186,52 +209,66 @@ async function buildTextLayer(pageEl: HTMLElement, index: number) {
     const rotation = (page.rotate + rotate.value) % 360;
     const base = page.getViewport({ scale: 1, rotation });
     const viewport = page.getViewport({ scale: cssW / (base.width || 1), rotation });
+
+    activeTextLayers.get(layer)?.cancel();
+    activeTextLayers.delete(layer);
     layer.replaceChildren();
-    const items = content.items as Array<{
-      str?: string;
-      transform: number[];
-      width?: number;
-      height?: number;
-      fontName?:string;
-    }>;
-    const offsets=new Map(mappedPdfText(content).items.map(item=>[item.index,item]));
-    let fragment=document.createDocumentFragment();
-    let batch=0;
-    for (let itemIndex=0;itemIndex<items.length;itemIndex++) {
-      const item=items[itemIndex];
-      if(textDisposed||!layer.isConnected||layer.dataset.loading!==revision||revision!==String(textGeometryRevision))return;
-      if (!item.str) continue;
-      const tx = Util.transform(viewport.transform,item.transform);
-      const fontH = Math.hypot(tx[2], tx[3]) || 12;
-      const font=content.styles[item.fontName||''];
-      const angle=Math.atan2(tx[1],tx[0])+(font?.vertical?Math.PI/2:0);
-      const ascent=fontH*(font?.ascent??(font?.descent!==undefined?1+font.descent:0.8));
-      const span = document.createElement("span");
-      span.textContent = item.str;
-      const offset=offsets.get(itemIndex)!;
-      span.dataset.textStart=String(offset.start);span.dataset.textEnd=String(offset.end);
-      const style = span.style;
-      style.left = tx[4]+ascent*Math.sin(angle) + "px";
-      style.top = tx[5]-ascent*Math.cos(angle) + "px";
-      style.fontSize = fontH + "px";
-      style.fontFamily=font?.fontFamily||'sans-serif';
-      style.lineHeight='1';style.height=fontH+'px';
-      const fontSignature=`${fontH}px ${style.fontFamily}`;
-      if(measureText&&fontSignature!==measuringFont){measureText.font=fontSignature;measuringFont=fontSignature;}
-      const measured=measureText?.measureText(item.str).width||1;
-      const advance=(font?.vertical?item.height:item.width)||measured/viewport.scale;
-      style.width=measured+'px';
-      style.transform=`rotate(${angle}rad) scaleX(${advance*viewport.scale/measured})`;
-      fragment.append(span);
-      if(++batch%200===0) {
-        layer.append(fragment);fragment=document.createDocumentFragment();
-        await new Promise<void>(resolve=>setTimeout(resolve,0));
+    layer.removeAttribute("data-main-rotation");
+    layer.style.removeProperty("width");
+    layer.style.removeProperty("height");
+    layer.style.setProperty("--total-scale-factor", String(viewport.scale));
+
+    const textLayer = new TextLayer({
+      textContentSource: content,
+      container: layer,
+      viewport,
+    });
+    activeTextLayers.set(layer, textLayer);
+    await textLayer.render();
+    if (activeTextLayers.get(layer) === textLayer) {
+      activeTextLayers.delete(layer);
+    }
+    if (textDisposed || !layer.isConnected || layer.dataset.loading !== revision || revision !== String(textGeometryRevision)) {
+      textLayer.cancel();
+      return;
+    }
+
+    const offsets = new Map(mappedPdfText(content).items.map((item) => [item.index, item]));
+    let divIdx = 0;
+    for (let itemIndex = 0; itemIndex < content.items.length; itemIndex++) {
+      const item = content.items[itemIndex];
+      if (!("str" in item)) continue;
+      const div = textLayer.textDivs[divIdx++];
+      if (!item.str || !div) continue;
+      const offset = offsets.get(itemIndex);
+      if (offset) {
+        div.dataset.textStart = String(offset.start);
+        div.dataset.textEnd = String(offset.end);
       }
     }
-    layer.append(fragment);
+    for (const mc of Array.from(layer.querySelectorAll(".markedContent"))) {
+      mc.replaceWith(...mc.childNodes);
+    }
+    for (const span of Array.from(layer.querySelectorAll("span"))) {
+      if (!span.textContent) span.remove();
+    }
+
     layer.dataset.built = "1";
     layer.dataset.geometry = revision;
     delete layer.dataset.loading;
+    if (highlightPages.value.has(index)) {
+      markPageHits(layer, index + 1);
+      const hit = activeHit.value;
+      if (hit && hit.page === index + 1 && searchNavigation === hit) {
+        const mark =
+          layer.querySelector<HTMLElement>(".pdf-hit.is-active") ||
+          layer.querySelector<HTMLElement>(".pdf-hit");
+        if (mark) {
+          searchNavigation = undefined;
+          mark.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
+    }
 
     // Item 2: link annotations (GoTo / URI)
     try {
@@ -309,6 +346,8 @@ function scheduleText() {
 }
 watch([visiblePages, pdf], scheduleText);
 watch(textGeometry, () => {
+  for (const tl of activeTextLayers.values()) tl.cancel();
+  activeTextLayers.clear();
   textController.abort();textController=new AbortController();
   textGeometryRevision++;
   scheduleText();
@@ -347,7 +386,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown',onKeydown,true);
   textDisposed=true;textGeometryRevision++;textController.abort();cancelAnimationFrame(textFrame);
-  measureCanvas.width=0;measureCanvas.height=0;
+  for (const tl of activeTextLayers.values()) tl.cancel();
+  activeTextLayers.clear();
   window.removeEventListener("pdf:open-search", handleOpenSearch);
 });
 </script>

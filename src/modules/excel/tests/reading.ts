@@ -148,6 +148,18 @@ export async function checkReading(c: Parameters<Suite>[0]) {
     );
     await c.click(win, '.excel-find-toggle');
     await query('alpha', 3);
+    await c.check(
+      win,
+      'Excel highlights all matched cells lightly and current cell actively',
+      "document.querySelectorAll('.spreadsheet td.excel-find-match').length===3 && document.querySelectorAll('.spreadsheet td.excel-find-hit').length===1",
+    );
+    await c.click(win, '.excel-find-case');
+    await c.check(
+      win,
+      'Excel case-sensitive Aa toggle filters mismatched uppercase hits',
+      "document.querySelector('.excel-find-nav [role=status]')?.textContent.endsWith('/ 1 格') && document.querySelectorAll('.spreadsheet td.excel-find-match').length===1",
+    );
+    await c.click(win, '.excel-find-case');
     win.unmaximize();
     win.setSize(720, 680);
     await c.check(

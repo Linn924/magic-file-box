@@ -17,12 +17,12 @@ export interface LogSearchResult {
 /** Scan bounded record pages, retaining only a short excerpt for each result line. */
 export async function scanLogMatches(
   pages: AsyncIterable<SourceRow[]>, query: string, signal: AbortSignal,
-  progress: (result: LogSearchResult) => void = () => {}, limit = LOG_RESULT_LIMIT,
+  progress: (result: LogSearchResult) => void = () => {}, limit = LOG_RESULT_LIMIT, caseSensitive = false,
 ): Promise<LogSearchResult> {
   const result: LogSearchResult = {count: 0, matchedLines: 0, scanned: 0, lines: []};
   const term = query.trim();
   if (!term) return result;
-  const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'g' : 'gi');
   let pending: LogMatchLine | undefined, line = -1, offset = 0, carry = '', previousRecord = 0, nextAllowed = 0;
   function flush() {
     if (!pending) return;

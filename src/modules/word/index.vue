@@ -16,7 +16,7 @@ const emit = defineEmits<{
 }>();
 const { pane, host, bodyRoot, scroll, warning, page, pageCount, jump, fit } = usePreview(props, emit);
 usePreviewNotice('word-layout',warning);
-const {available, showSearch, query, searchInput, showOutline, headings, activeHeading, count, index, searching, findNext, searchKey, jumpHeading, toggleOutline} = useDocxNavigation(props, pane, bodyRoot, scroll, fit);
+const {available, showSearch, query, caseSensitive, toggleCase, searchInput, showOutline, headings, activeHeading, count, index, searching, findNext, searchKey, jumpHeading, toggleOutline} = useDocxNavigation(props, pane, bodyRoot, scroll, fit);
 </script>
 <template>
   <section ref="pane" class="document-pane">
@@ -30,7 +30,7 @@ const {available, showSearch, query, searchInput, showOutline, headings, activeH
     </Teleport>
     <PreviewPanel v-if="file.ext==='docx'" v-model:open="showSearch" title="查找 DOCX 内容" :target="`[data-file-id='${file.id}'] .floating-tools`" trigger=".word-search-toggle" close-label="关闭 DOCX 搜索">
       <div class="word-search-bar" role="search">
-        <div class="query-primary"><input ref="searchInput" v-model="query" class="word-search-input" aria-label="搜索 DOCX" placeholder="搜索文档内容" @keydown.enter="searchKey"/><ToolButton icon="clear" title="清除搜索" :disabled="!query" @click="query=''"/></div>
+        <div class="query-primary"><input ref="searchInput" v-model="query" class="word-search-input" aria-label="搜索 DOCX" placeholder="搜索文档内容" @keydown.enter="searchKey"/><ToolButton class="word-search-case" icon="case" title="区分大小写" :pressed="caseSensitive" @click="toggleCase"/><ToolButton icon="clear" title="清除搜索" :disabled="!query" @click="query=''"/></div>
         <div class="query-results"><span class="word-search-count" aria-live="polite">{{searching?'查找中…':query.trim()?(count?(index+1)+' / '+count+' 处匹配':'0 处匹配'):'输入内容开始查找'}}</span><ToolButton class="word-find-previous" icon="up" title="上一处匹配（Shift+Enter）" :disabled="!count||searching" @click="findNext(-1)"/><ToolButton class="word-find-next" icon="down" title="下一处匹配（Enter）" :disabled="!count||searching" @click="findNext(1)"/></div>
       </div>
     </PreviewPanel>

@@ -5,7 +5,7 @@ import {clearRenderedSearch, highlightRenderedText} from '@/utils/renderedSearch
 export interface WordHeading {id: string; text: string; level: number}
 
 export function useDocxNavigation(props: PreviewProps, pane: Ref<HTMLElement | undefined>, body: ShallowRef<HTMLElement | undefined>, scroll: Ref<HTMLElement | undefined>, fit: () => void) {
-  const showSearch = ref(false), query = ref(''), searchInput = ref<HTMLInputElement>();
+  const showSearch = ref(false), query = ref(''), caseSensitive = ref(false), searchInput = ref<HTMLInputElement>();
   const showOutline = ref(props.file.view?.word?.outline ?? false);
   const headings = ref<WordHeading[]>([]), activeHeading = ref('');
   const count = ref(0), index = ref(-1), searching = ref(false);
@@ -83,11 +83,15 @@ export function useDocxNavigation(props: PreviewProps, pane: Ref<HTMLElement | u
     hits = highlightRenderedText(root, query.value, {
       className: 'word-search-hit', blocks: 'p,td,th,li',
       exclude: 'button,script,style,svg,math,[hidden],[aria-hidden="true"],.column-resize-handle',
+      caseSensitive: caseSensitive.value,
     });
     count.value = hits.length; index.value = -1; searching.value = false;
     if (hits.length) findNext();
   }
-  watch(query, value => {
+  function toggleCase() {
+    caseSensitive.value = !caseSensitive.value;
+  }
+  watch([query, caseSensitive], ([value]) => {
     clearTimeout(timer); revision++;
     if (!value.trim()) { hits = []; count.value = 0; index.value = -1; searching.value = false; if (body.value) clearRenderedSearch(body.value, 'word-search-hit'); return; }
     searching.value = true;
@@ -127,5 +131,5 @@ export function useDocxNavigation(props: PreviewProps, pane: Ref<HTMLElement | u
     listener?.removeEventListener('scroll', updateActive); window.removeEventListener('keydown', key);
     hits = []; targets.clear();
   });
-  return {available, showSearch, query, searchInput, showOutline, headings, activeHeading, count, index, searching, findNext, searchKey, jumpHeading, toggleOutline};
+  return {available, showSearch, query, caseSensitive, toggleCase, searchInput, showOutline, headings, activeHeading, count, index, searching, findNext, searchKey, jumpHeading, toggleOutline};
 }

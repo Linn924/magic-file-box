@@ -22,6 +22,7 @@ const preview = ref<InstanceType<typeof RecordPreview>>();
 const searchInput = ref<HTMLInputElement>();
 const logFindAll = ref<InstanceType<typeof LogFindAll>>();
 const showSearch = ref(false);
+const logCaseSensitive = ref(false);
 const logState = ref({
   busy: false,
   status: '',
@@ -122,6 +123,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', findKey));
               maxlength="256"
               @keydown.enter="onEnter($event, state.query.value, state.busy.value)"
             />
+            <ToolButton class="text-search-case" icon="case" title="区分大小写" :pressed="logCaseSensitive" @click="logCaseSensitive = !logCaseSensitive" />
             <ToolButton icon="clear" title="清除搜索" :disabled="!state.query.value" @click="state.query.value = ''" />
           </div>
           <div class="query-results">
@@ -148,6 +150,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', findKey));
             :query="state.query.value"
             :encoding="state.encoding.value"
             :disabled="state.busy.value"
+            :case-sensitive="logCaseSensitive"
             @select="navigate($event.record)"
             @update:state="logState = $event"
           />

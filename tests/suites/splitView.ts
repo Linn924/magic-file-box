@@ -11,15 +11,15 @@ const suite: Suite = async (c) => {
   try {
     await c.check(
       win,
-      "multi-tab preview exposes split-view toggle when >=2 tabs are open",
-      "document.querySelectorAll('.tab').length === 3 && !!document.querySelector('.split-view-toggle')",
+      "multi-tab preview exposes split-view toggle in active action bar rather than tab strip",
+      "document.querySelectorAll('.tab').length === 3 && !document.querySelector('.tab-actions .split-view-toggle, .tab-actions .split-swap-button') && !!document.querySelector('.preview-tab:not([style*=\"display: none\"]) .actbar [data-preview-group=layout] .split-view-toggle')",
     );
 
-    await c.click(win, ".split-view-toggle");
+    await c.click(win, ".preview-tab:not([style*='display: none']) .actbar .split-view-toggle");
     await c.check(
       win,
-      "clicking split-view shows two panes side by side with a divider",
-      "(()=>{const stage=document.querySelector('.preview-stage');const left=document.querySelector('.preview-tab.is-split-primary');const right=document.querySelector('.preview-tab.is-split-secondary');const resizer=document.querySelector('.split-resizer');if(!stage?.classList.contains('is-split')||!left||!right||!resizer)return false;const lr=left.getBoundingClientRect(),rr=right.getBoundingClientRect();return lr.width>150&&rr.width>150&&lr.right<=rr.left+8&&left.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&right.querySelector('.preview-body')?.dataset.loadPhase==='ready';})()",
+      "clicking split-view shows two panes side by side with controls only in secondary action bar",
+      "(()=>{const stage=document.querySelector('.preview-stage');const left=document.querySelector('.preview-tab.is-split-primary');const right=document.querySelector('.preview-tab.is-split-secondary');const resizer=document.querySelector('.split-resizer');if(!stage?.classList.contains('is-split')||!left||!right||!resizer)return false;const lr=left.getBoundingClientRect(),rr=right.getBoundingClientRect();return lr.width>150&&rr.width>150&&lr.right<=rr.left+8&&left.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&right.querySelector('.preview-body')?.dataset.loadPhase==='ready'&&!left.querySelector('.actbar [data-preview-group=layout]')&&!!right.querySelector('.actbar [data-preview-group=layout] .split-swap-button')&&!!right.querySelector('.actbar [data-preview-group=layout] .split-view-toggle');})()",
     );
 
     await c.evaluate(

@@ -1,4 +1,4 @@
-import { ref, shallowRef, watch, onBeforeUnmount, type Ref } from 'vue';
+import { computed, ref, shallowRef, watch, onBeforeUnmount, type Ref } from 'vue';
 import type * as XLSX from 'xlsx';
 import { cellText } from '../core/workbook/display';
 import { createFindMatcher, orderedAddresses, type FindOptions } from '../core/workbook/findModel';
@@ -18,6 +18,7 @@ export function useFind(
   const hits = shallowRef<string[]>([]),
     index = ref(-1),
     message = ref('');
+  const hitSet = computed(() => new Set(hits.value));
   let generation = 0,
     timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -81,8 +82,11 @@ export function useFind(
     message.value = '';
     await locate(address);
   }
+  function matched(address: string) {
+    return open.value && hitSet.value.has(address);
+  }
   function marked(address: string) {
     return open.value && hits.value[index.value] === address;
   }
-  return { open, query, source, caseSensitive, whole, hits, index, busy, message, navigate, marked };
+  return { open, query, source, caseSensitive, whole, hits, index, busy, message, navigate, matched, marked };
 }

@@ -69,6 +69,13 @@ const suite: Suite = async c => {
     }
     await search('missing-word-query');
     await c.check(win,'DOCX zero results clear old marks and disable navigation',`!${shadow}.querySelector('.word-search-hit')&&document.querySelector('.word-find-next').disabled&&document.querySelector('.word-search-count').textContent.includes('0 处匹配')`);
+    await search('tag');
+    await c.check(win,'DOCX case-insensitive match finds mixed case',"Number((document.querySelector('.word-search-count').textContent.match(/\\/\\s*(\\d+)/)||[])[1]||0)>=1");
+    await c.click(win,'.word-search-case');
+    await c.check(win,'DOCX case-sensitive mode filters mismatched case',"document.querySelector('.word-search-count').textContent.includes('1 / ')");
+    await search('TAG');
+    await c.check(win,'DOCX case-sensitive uppercase search misses lowercase tag',"document.querySelector('.word-search-count').textContent.includes('0 处匹配')");
+    await c.click(win,'.word-search-case');
     await search('跨格式搜索'); await c.check(win,'DOCX query can be restored',"document.querySelector('.word-search-count').textContent.includes('1 / 3')");
     assert.equal(await c.evaluate(win,shadow+".querySelector('.docx-wrapper').textContent"),before);
     await c.evaluate(win,"document.querySelector('.word-search-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");

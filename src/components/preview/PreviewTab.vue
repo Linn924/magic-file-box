@@ -24,11 +24,20 @@ const props = defineProps<{
   /** Whether this tab is the active tab (for memory cache). */
   active?: boolean;
   noticeActive?: boolean;
+  canSplit?: boolean;
+  splitRole?: 'none' | 'primary' | 'secondary';
 }>();
 const emit = defineEmits<{
   registerLoading: [state: PreviewLoadingState | null];
   replaceFile: [oldId: string, nextFile: PreviewFile];
+  toggleSplit: [];
+  swapSplit: [];
 }>();
+const showSplitControls = computed(() => {
+  if (!props.active || !props.canSplit) return false;
+  const role = props.splitRole ?? 'none';
+  return role === 'none' || role === 'secondary';
+});
 const appSettings = inject(appSettingsKey, ref({ ...defaults }));
 const saveSettings = inject(saveSettingsKey, async () => {});
 const openLanguageMapping = inject(openLanguageMappingKey, () => {});
@@ -373,6 +382,22 @@ async function loaded() {
         :is="module.toolbar"
         :file="file"
       /></span>
+      <span v-if="showSplitControls" class="preview-tool-group" data-preview-group="layout">
+        <ToolButton
+          v-if="splitRole === 'secondary'"
+          class="split-swap-button"
+          icon="swap"
+          title="互换左右分屏"
+          @click="emit('swapSplit')"
+        />
+        <ToolButton
+          class="split-view-toggle"
+          icon="split"
+          :pressed="splitRole === 'secondary'"
+          :title="splitRole === 'secondary' ? '退出分屏对照（Ctrl+\\）' : '左右分屏对照（Ctrl+\\）'"
+          @click="emit('toggleSplit')"
+        />
+      </span>
       <ToolButton class="immersive-toggle" icon="fullscreen" :title="immersive ? '退出全屏（Esc）' : '沉浸阅读（F11）'" :pressed="immersive" @click="toggleFullscreen" />
     </div>
     <div class="floating-tools"></div>

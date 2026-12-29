@@ -378,6 +378,7 @@ watch(sheetName, () => {
                   :key="cell.c"
                   :data-address="cell.address"
                   :class="{
+                    'excel-find-match': find.matched(cell.address),
                     'excel-find-hit': find.marked(cell.address),
                     'excel-range-cell': selected(cell.address),
                     'excel-locate-target': locatedAddress === cell.address,

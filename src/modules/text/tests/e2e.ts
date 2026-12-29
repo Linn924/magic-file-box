@@ -67,6 +67,14 @@ const suite: Suite = async (c) => {
     "text search marks hits",
     "!!document.querySelector('.text-hit') && !!document.querySelector('.text-search-count')",
   );
+  await c.evaluate(
+    text,
+    "(()=>{const i=document.querySelector('.text-search-input');i.value='SCRIPT';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
+  );
+  await c.check(text, "text default search is case-insensitive", "!!document.querySelector('.text-hit')");
+  await c.click(text, ".text-search-case");
+  await c.check(text, "text case-sensitive toggle filters mismatched case", "!document.querySelector('.text-hit') && document.querySelector('.text-search-count')?.textContent.includes('0 处匹配')");
+  await c.click(text, ".text-search-case");
   await c.wheel(text, ".preview-content", -120);
   await c.check(
     text,
@@ -111,7 +119,13 @@ const suite: Suite = async (c) => {
     "text wheel does not zoom",
     `${zoomValueExpr()}==='100'`,
   );
-  await c.click(md,'.text-search-toggle');await c.check(md,'Markdown query keeps rendered reading and line-control state',"document.querySelector('.text-lines-toggle').disabled&&!!document.querySelector('.markdown h1')");await c.click(md,'.search-close');await c.click(md,'.md-source-toggle');await c.check(md,'Markdown source view has usable line numbers',"!document.querySelector('.text-lines-toggle').disabled&&!!document.querySelector('.line-no')");await c.click(md,'.md-source-toggle');await c.check(md,'Markdown rendered view restores line-control state',"!!document.querySelector('.markdown h1')&&document.querySelector('.text-lines-toggle').disabled");
+  await c.click(md,'.text-search-toggle');
+  await c.evaluate(md,"(()=>{const i=document.querySelector('.text-search-input');i.value='markdown';i.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await c.check(md,'Markdown case-insensitive match finds heading',"Number((document.querySelector('.text-search-count')?.textContent.match(/\\/\\s*(\\d+)/)||[])[1]||0)>=1");
+  await c.click(md,'.text-search-case');
+  await c.check(md,'Markdown case-sensitive lowercase search skips capitalized Markdown',"document.querySelector('.text-search-count')?.textContent.includes('0 处匹配')");
+  await c.click(md,'.text-search-case');
+  await c.check(md,'Markdown query keeps rendered reading and line-control state',"document.querySelector('.text-lines-toggle').disabled&&!!document.querySelector('.markdown h1')");await c.click(md,'.search-close');await c.click(md,'.md-source-toggle');await c.check(md,'Markdown source view has usable line numbers',"!document.querySelector('.text-lines-toggle').disabled&&!!document.querySelector('.line-no')");await c.click(md,'.md-source-toggle');await c.check(md,'Markdown rendered view restores line-control state',"!!document.querySelector('.markdown h1')&&document.querySelector('.text-lines-toggle').disabled");
   c.close(md);
   await markdownLinks(c);
   await markdownReading(c);

@@ -15,12 +15,14 @@
 .filebar.actbar>.preview-tool-group:first-child,.filebar.actbar>.module-tools:empty:first-child+.preview-tool-group{padding-left:0;margin-left:0;border-left:0}
 .filebar.actbar>[data-preview-group=sibling]{padding-left:0;margin-left:0;border-left:0;padding-right:6px;margin-right:2px;border-right:1px solid var(--line)}
 .filebar.actbar>[data-preview-group=output]{padding-left:0;margin-left:0;border-left:0;margin-right:-2px}
+.filebar.actbar>[data-preview-group=output]:has(+[data-preview-group=layout]){padding-right:6px;margin-right:2px;border-right:1px solid var(--line)}
+.filebar.actbar>[data-preview-group=layout]{padding-left:0;margin-left:0;border-left:0;margin-right:-2px}
 .floating-tools{position:absolute;inset:0;pointer-events:none;z-index:80;overflow:hidden}
 .preview-floating-panel{position:absolute;pointer-events:auto;width:min(360px,calc(100% - 16px));min-width:280px;max-width:calc(100% - 16px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);box-shadow:0 5px 22px #0003;overflow:hidden}
 .preview-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 4px 10px;border-bottom:1px solid var(--line);background:var(--well);cursor:move;touch-action:none;flex-shrink:0;font-size:12px;user-select:none}.preview-panel-head strong{font-weight:600}
 .preview-panel-content{flex:1 1 auto;display:flex;flex-direction:column;padding:10px;overflow:auto;min-height:0;min-width:0;container-type:inline-size}
 .preview-panel-content>*{width:100%;min-width:0;box-sizing:border-box}
-.preview-floating-panel :is(.pdf-search-bar,.text-search-bar,.word-search-bar){width:100%;min-width:0;box-sizing:border-box;padding:0;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.preview-floating-panel :is(.pdf-search-bar,.text-search-bar,.word-search-bar,.excel-find-panel){width:100%;min-width:0;box-sizing:border-box;padding:0;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:8px}
 .preview-floating-panel.is-resized-h .log-find-all-list{flex:1 1 0;max-height:none;min-height:80px}
 .preview-panel-resize{position:absolute;touch-action:none;z-index:4}
 .preview-panel-resize-e{top:0;right:0;bottom:12px;width:6px;cursor:ew-resize}

@@ -7,7 +7,7 @@ import {highlightRendered} from '../core/renderedSearch';
 import {highlightSyntax} from '../core/syntaxClient';
 import {syntaxLanguage} from '../core/languages';
 import {renderSyntaxLine} from '../core/highlight';
-const props=defineProps<{file:PreviewFile;raw:string;query:string;zoom:number}>();
+const props=defineProps<{file:PreviewFile;raw:string;query:string;zoom:number;caseSensitive?:boolean}>();
 const emit=defineEmits<{headings:[Array<{anchor:string;text:string;level:number}>];active:[string];hits:[{count:number;index:number}];error:[string]}>();
 const article=ref<HTMLElement>(),html=ref(renderMarkdown(props.raw));
 let revision=0,diagramRevision=0,disposed=false,urls:string[]=[],hits:HTMLElement[]=[],index=-1,themeObserver:MutationObserver|undefined,scrollRoot:Element|null=null,activeFrame=0;
@@ -27,7 +27,7 @@ function jumpAnchor(fragment:string,decoded=false){
   if(!target){emit('error','找不到文档中的链接位置。');return false;}target.scrollIntoView({block:'start'});if(target.dataset.mdAnchor){navigation={anchor:target.dataset.mdAnchor,top:root.closest('.text-scroll')?.scrollTop||0};emit('active',target.dataset.mdAnchor);}return true;
 }
 function findNext(delta=1){if(!hits.length)return;index=(index+delta+hits.length)%hits.length;for(const hit of hits)hit.classList.remove('md-current-hit');hits[index].classList.add('md-current-hit');hits[index].scrollIntoView({block:'center'});emit('hits',{count:hits.length,index});}
-function search(reset=true){if(!article.value)return;const previous=index,block=(node:Element)=>node.closest('p,h1,h2,h3,h4,h5,h6,li,td,th,pre,blockquote'),parent=hits[index]?block(hits[index]):undefined,within=parent?hits.slice(0,index).filter(h=>block(h)===parent).length:0;hits=highlightRendered(article.value,props.query);const matching=parent?hits.map((hit,i)=>({hit,i})).filter(item=>block(item.hit)===parent):[];index=reset?-1:matching[within]?.i??Math.min(previous,hits.length-1);if(index>=0)hits[index].classList.add('md-current-hit');emit('hits',{count:hits.length,index});if(reset&&hits.length)findNext();}
+function search(reset=true){if(!article.value)return;const previous=index,block=(node:Element)=>node.closest('p,h1,h2,h3,h4,h5,h6,li,td,th,pre,blockquote'),parent=hits[index]?block(hits[index]):undefined,within=parent?hits.slice(0,index).filter(h=>block(h)===parent).length:0;hits=highlightRendered(article.value,props.query,props.caseSensitive);const matching=parent?hits.map((hit,i)=>({hit,i})).filter(item=>block(item.hit)===parent):[];index=reset?-1:matching[within]?.i??Math.min(previous,hits.length-1);if(index>=0)hits[index].classList.add('md-current-hit');emit('hits',{count:hits.length,index});if(reset&&hits.length)findNext();}
 async function click(event:MouseEvent){
   const target=event.target as Element,button=target.closest<HTMLButtonElement>('.md-copy-code');
   if(button){event.preventDefault();try{await window.localPreview.markdownCopy(props.file.id,button.closest('pre')?.querySelector('code')?.textContent||'');button.title='已复制';button.setAttribute('aria-label','已复制');const timer=setTimeout(()=>{timers.delete(timer);button.title='复制代码';button.setAttribute('aria-label','复制代码');},1800);timers.add(timer);}catch(e){emit('error',String(e));}return;}
@@ -79,7 +79,7 @@ async function highlightCode(root:HTMLElement,valid:()=>boolean){
   }
 }
 watch(()=>props.raw,()=>{html.value=renderMarkdown(props.raw);void decorate();});
-watch(()=>props.query,()=>{void nextTick().then(()=>search());});
+watch(()=>[props.query,props.caseSensitive],()=>{void nextTick().then(()=>search());});
 onMounted(()=>{void decorate();scrollRoot=article.value?.closest('.text-scroll')||null;scrollRoot?.addEventListener('scroll',updateActive,{passive:true});for(const type of ['wheel','pointerdown','keydown','touchstart'])scrollRoot?.addEventListener(type,userMoved,{passive:true});themeObserver=new MutationObserver(()=>{const theme=document.documentElement.dataset.theme;if(theme===lastTheme)return;lastTheme=theme;const root=article.value,token=revision;if(root)void diagrams(root,()=>!disposed&&revision===token).then(()=>{if(!disposed){search(false);updateActive();}});});themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});});
 onBeforeUnmount(()=>{disposed=true;revision++;diagramRevision++;release();scrollRoot?.removeEventListener('scroll',updateActive);for(const type of ['wheel','pointerdown','keydown','touchstart'])scrollRoot?.removeEventListener(type,userMoved);themeObserver?.disconnect();cancelAnimationFrame(activeFrame);for(const timer of timers)clearTimeout(timer);});
   defineExpose({jumpAnchor,findNext,captureReading:readingPosition});

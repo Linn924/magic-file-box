@@ -123,6 +123,21 @@ const suite: Suite = async (c) => {
     "!!document.querySelector('.pdf-page.has-hit')",
   );
   await c.check(searchWin,'search mark visible without duplicate text',"(()=>{const layer=document.querySelector('.pdf-text-layer:has(.pdf-hit)');const mark=layer?.querySelector('.pdf-hit');return !!mark&&getComputedStyle(layer).opacity==='1'&&getComputedStyle(mark).backgroundColor!=='rgba(0, 0, 0, 0)'&&getComputedStyle(mark).color==='rgba(0, 0, 0, 0)'})()");
+  await c.evaluate(
+    searchWin,
+    "(()=>{const i=document.querySelector('.pdf-search-input');i.value='e';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
+  );
+  await c.click(searchWin, ".pdf-search-go");
+  await c.check(
+    searchWin,
+    "same PDF page highlights all matches faintly and marks only current match active",
+    "(()=>{const p0=document.querySelector('.pdf-page[data-page=\"0\"]');const all=[...(p0?.querySelectorAll('.pdf-hit')||[])];const active=p0?.querySelectorAll('.pdf-hit.is-active')||[];const faint=all.find(el=>!el.classList.contains('is-active'));return all.length>1&&active.length===1&&!!faint&&getComputedStyle(faint).backgroundColor!==getComputedStyle(active[0]).backgroundColor})()",
+  );
+  await c.evaluate(
+    searchWin,
+    "(()=>{const i=document.querySelector('.pdf-search-input');i.value='Local Preview';i.dispatchEvent(new Event('input',{bubbles:true}))})()",
+  );
+  await c.click(searchWin, ".pdf-search-go");
   // Critical: after search open, toolbar / zoom / nav must still receive clicks.
   await c.check(
     searchWin,

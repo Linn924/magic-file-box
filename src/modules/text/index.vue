@@ -185,7 +185,7 @@ const virtualLines = computed(() => {
   return numbers.map(line=>({text:lines.value[line],line}));
 });
 
-const sourceHits = shallowRef<SourceSearchIndex>({count:0,lines:[]}),searchedQuery=ref(''),delayedQuery=ref(''),searching=ref(false);
+const sourceHits = shallowRef<SourceSearchIndex>({count:0,lines:[]}),searchedQuery=ref(''),searchedCase=ref(false),delayedQuery=ref(''),searching=ref(false),caseSensitive=ref(false);
 const partialHighlights=computed(()=>sourceHits.value.lines.some(line=>line.count>512));
 usePreviewNotice('search-highlights',()=>!showHtml.value&&partialHighlights.value?'重复匹配较多的行仅显示部分高亮；匹配计数和上一处、下一处定位仍包含全部结果。':'');
 const selectedHit = ref(-1);
@@ -194,21 +194,21 @@ const matchCount = computed(() => showHtml.value ? renderedHits.value.count : so
 const matchIndex = computed(() => showHtml.value ? renderedHits.value.index : selectedHit.value);
 let searchRevision = 0;
 let navigationIntent=0,hitIntent=0;
-watch([lines,query,showHtml],async(_value,_previous,cleanup)=>{
-  const controller=new AbortController(),value=query.value,documentLines=lines.value,intent=++navigationIntent;
+watch([lines,query,showHtml,caseSensitive],async(_value,_previous,cleanup)=>{
+  const controller=new AbortController(),value=query.value,sensitive=caseSensitive.value,documentLines=lines.value,intent=++navigationIntent;
   let timer:ReturnType<typeof setTimeout>|undefined;
   cleanup(()=>{controller.abort();clearTimeout(timer);});
-  sourceHits.value={count:0,lines:[]};currentHit.value=undefined;selectedHit.value=-1;searchedQuery.value='';renderedHits.value={count:0,index:-1};searchRevision++;
+  sourceHits.value={count:0,lines:[]};currentHit.value=undefined;selectedHit.value=-1;searchedQuery.value='';searchedCase.value=sensitive;renderedHits.value={count:0,index:-1};searchRevision++;
   searching.value=!!value.trim();
   await new Promise<void>(resolve=>{timer=setTimeout(resolve,120);controller.signal.addEventListener('abort',()=>resolve(),{once:true});});
   if(controller.signal.aborted)return;delayedQuery.value=value;
-  try{if(!showHtml.value){const index=await indexSourceMatchesAsync(documentLines,value,controller.signal);if(controller.signal.aborted)return;searchedQuery.value=value;sourceHits.value=index;hitIntent=intent;selectedHit.value=index.count?0:-1;}}
+  try{if(!showHtml.value){const index=await indexSourceMatchesAsync(documentLines,value,controller.signal,sensitive);if(controller.signal.aborted)return;searchedQuery.value=value;searchedCase.value=sensitive;sourceHits.value=index;hitIntent=intent;selectedHit.value=index.count?0:-1;}}
   catch(error){if(!controller.signal.aborted)linkError.value='搜索未完成，请缩短查询后重试。';}
   finally{if(!controller.signal.aborted)searching.value=false;}
 },{immediate:true,flush:'sync'});
 watch([sourceHits,selectedHit],async(_value,_previous,cleanup)=>{
   const controller=new AbortController(),intent=hitIntent;cleanup(()=>controller.abort());
-  try{const hit=await sourceMatchAtAsync(sourceHits.value,lines.value,searchedQuery.value,selectedHit.value,controller.signal);if(controller.signal.aborted)return;currentHit.value=hit;if(intent===navigationIntent)void revealSourceHit();}catch{/* superseded selection */}
+  try{const hit=await sourceMatchAtAsync(sourceHits.value,lines.value,searchedQuery.value,selectedHit.value,controller.signal,searchedCase.value);if(controller.signal.aborted)return;currentHit.value=hit;if(intent===navigationIntent)void revealSourceHit();}catch{/* superseded selection */}
 });
 
 async function mountLine(line:number){
@@ -271,7 +271,7 @@ function searchKey(event: KeyboardEvent) {
 function markSearch(line:string,index:number) {
   const data=syntax.data.value, current=currentHit.value;
   const start=current?.line===index?current.start:-1;
-  return data?renderSyntaxLine(line,data.lines[index],data.styles,searchedQuery.value,start):renderTextLine(line,'',searchedQuery.value,start);
+  return data?renderSyntaxLine(line,data.lines[index],data.styles,searchedQuery.value,start,searchedCase.value):renderTextLine(line,'',searchedQuery.value,start,searchedCase.value);
 }
 watch(syntax.data,()=>void nextTick().then(updateVirtual));
 </script>
@@ -305,9 +305,10 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
           :maxlength="isLog?256:undefined"
           @keydown.enter="searchKey"
         />
+        <ToolButton class="text-search-case" icon="case" title="区分大小写" :pressed="caseSensitive" @click="caseSensitive=!caseSensitive" />
         <ToolButton icon="clear" title="清除搜索" :disabled="!query" @click="query=''" /></div>
         <div class="query-results"><span class="text-search-count" aria-live="polite">{{searching?'搜索中…':query.trim()?(matchCount?(matchIndex+1)+' / '+matchCount+' 处匹配':'0 处匹配'):'输入内容开始查找'}}</span><ToolButton class="text-find-previous" :class="{'md-find-previous':showHtml}" icon="up" title="上一处匹配（Shift+Enter）" :disabled="!matchCount" @click="findNext(-1)"/><ToolButton class="text-find-next" :class="{'md-find-next':showHtml}" icon="down" title="下一处匹配（Enter）" :disabled="!matchCount" @click="findNext(1)"/></div>
-        <LogFindAll v-if="isLog&&showSearch" :file="file" :query="query" :encoding="encoding" :lines="lines" :disabled="searching" @select="selectLogLine"/>
+        <LogFindAll v-if="isLog&&showSearch" :file="file" :query="query" :encoding="encoding" :lines="lines" :disabled="searching" :case-sensitive="caseSensitive" @select="selectLogLine"/>
       </div>
     </PreviewPanel>
     <p v-if="linkError" class="notice" role="alert">{{linkError}}</p>
@@ -320,7 +321,7 @@ watch(syntax.data,()=>void nextTick().then(updateVirtual));
       @pointerdown="clearJumpTarget"
       @scroll.passive="updateVirtual"
     >
-      <MarkdownView v-if="showHtml" ref="mdReader" :file="file" :raw="raw" :query="delayedQuery" :zoom="zoom" @headings="headings=$event" @active="activeHeading=$event" @hits="renderedHits=$event" @error="linkError=$event" />
+      <MarkdownView v-if="showHtml" ref="mdReader" :file="file" :raw="raw" :query="delayedQuery" :zoom="zoom" :case-sensitive="caseSensitive" @headings="headings=$event" @active="activeHeading=$event" @hits="renderedHits=$event" @error="linkError=$event" />
       <div
         v-else
         class="text-code preview-content"
