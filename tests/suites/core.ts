@@ -39,8 +39,8 @@ const suite: Suite = async (c) => {
   })()`);
   await c.check(
     c.home,
-    `home formats display ${homeCategories.length} semantic categories and total count trigger`,
-    `document.querySelectorAll('.formats .format-category').length===${homeCategories.length} && [...document.querySelectorAll('.formats .format-category')].every(el=>!!(el.getAttribute('title')||el.dataset.tooltip)) && document.querySelector('.formats-all-btn')?.textContent?.includes('共 ${totalFormatCount} 种')`,
+    `home formats display ${homeCategories.length} semantic categories and total count trigger on a single row`,
+    `document.querySelectorAll('.formats .format-category').length===${homeCategories.length} && [...document.querySelectorAll('.formats .format-category')].every(el=>!!(el.getAttribute('title')||el.dataset.tooltip)) && document.querySelector('.formats-all-btn')?.textContent?.includes('共 ${totalFormatCount} 种') && [...document.querySelectorAll('.formats > *')].every((el,_,arr)=>Math.abs(el.getBoundingClientRect().top-arr[0].getBoundingClientRect().top)<=2)`,
   );
   await c.click(c.home, ".formats-all-btn");
   await c.check(

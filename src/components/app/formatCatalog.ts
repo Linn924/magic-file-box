@@ -70,16 +70,6 @@ if (extra.length) {
 export const formatGroups: FormatGroup[] = groups;
 
 const groupMap = new Map(groups.map((g) => [g.id, g.exts]));
-const codeAndLogExts = [
-  ...(groupMap.get('config') ?? []),
-  ...(groupMap.get('web') ?? []),
-  ...(groupMap.get('code') ?? []),
-  ...(groupMap.get('other') ?? []),
-];
-
-const CODE_SAMPLE = ['.txt', '.text', '.log', '.json', '.yaml', '.xml', '.js', '.ts', '.py', '.java', '.go', '.rs'].filter(
-  (ext) => codeAndLogExts.includes(ext),
-);
 
 export const homeCategories: HomeFormatCategory[] = [
   { id: 'pdf', label: 'PDF / OFD', exts: groupMap.get('pdf') ?? [], tooltip: (groupMap.get('pdf') ?? []).join('  ') },
@@ -87,12 +77,4 @@ export const homeCategories: HomeFormatCategory[] = [
   { id: 'excel', label: 'Excel', exts: groupMap.get('excel') ?? [], tooltip: (groupMap.get('excel') ?? []).join('  ') },
   { id: 'ppt', label: 'PPT', exts: groupMap.get('ppt') ?? [], tooltip: (groupMap.get('ppt') ?? []).join('  ') },
   { id: 'image', label: '图片', exts: groupMap.get('image') ?? [], tooltip: (groupMap.get('image') ?? []).join('  ') },
-  { id: 'archive', label: '压缩包', exts: groupMap.get('archive') ?? [], tooltip: (groupMap.get('archive') ?? []).join('  ') },
-  { id: 'markdown', label: 'Markdown', exts: groupMap.get('markdown') ?? [], tooltip: (groupMap.get('markdown') ?? []).join('  ') },
-  {
-    id: 'code-log',
-    label: '代码与日志',
-    exts: codeAndLogExts,
-    tooltip: `代码与日志（${codeAndLogExts.length} 种）：\n${(CODE_SAMPLE.length ? CODE_SAMPLE : codeAndLogExts.slice(0, 12)).join('  ')}  等`,
-  },
 ].filter((cat) => cat.exts.length > 0);

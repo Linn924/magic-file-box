@@ -112,8 +112,8 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 8px;
-  max-width: min(580px, 92%);
+  gap: 6px;
+  max-width: min(600px, 94%);
 }
 
 .formats span {
@@ -123,6 +123,7 @@
   border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
   color: var(--muted);
   font-size: 12px;
+  white-space: nowrap;
   user-select: none;
   cursor: default;
   transition:
@@ -148,6 +149,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
+  white-space: nowrap;
 }
 
 .formats-all-btn:hover:not(:disabled) {

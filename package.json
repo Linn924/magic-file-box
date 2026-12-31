@@ -1,6 +1,6 @@
 {
   "name": "magic-file-box",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Offline, read-only file preview tool for Windows",
   "author": "magic file box",
