@@ -83,6 +83,47 @@ watch(
   { immediate: true },
 );
 
+type ToastTone = "success" | "info" | "warn";
+interface PrintToastItem {
+  id: number;
+  text: string;
+  tone: ToastTone;
+}
+const MAX_TOASTS = 4;
+const TOAST_DURATION_MS = 2500;
+const toasts = ref<PrintToastItem[]>([]);
+const appliedAllCount = ref(0);
+const appliedFlash = ref(false);
+const movedFileId = ref("");
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
+let applyBtnTimer: ReturnType<typeof setTimeout> | undefined;
+let applyFlashTimer: ReturnType<typeof setTimeout> | undefined;
+let moveFlashTimer: ReturnType<typeof setTimeout> | undefined;
+let toastSeq = 0;
+
+function dismissToast(id: number) {
+  const timer = toastTimers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    toastTimers.delete(id);
+  }
+  const idx = toasts.value.findIndex((item) => item.id === id);
+  if (idx >= 0) toasts.value.splice(idx, 1);
+}
+
+function showToast(text: string, tone: ToastTone = "info") {
+  const trimmed = text.trim();
+  if (!trimmed || unmounted) return;
+  const id = ++toastSeq;
+  toasts.value.push({ id, text: trimmed, tone });
+  while (toasts.value.length > MAX_TOASTS) {
+    const oldest = toasts.value[0];
+    if (oldest) dismissToast(oldest.id);
+  }
+  const timer = setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
+  toastTimers.set(id, timer);
+}
+
 function removeFile(index: number) {
   const row = files.value[index];
   if (!row) return;
@@ -92,12 +133,14 @@ function removeFile(index: number) {
   if (removingActive && files.value.length) {
     activeFileId.value = files.value[Math.min(index, files.value.length - 1)]!.file.id;
   }
+  showToast(`已从列表移除「${row.file.name}」`, "info");
   void receive(false).catch(() => {});
 }
 
 function toggleSelectAll() {
   const next = !allSelected.value;
   for (const row of files.value) row.selected = next;
+  showToast(next ? `已全选全部 ${files.value.length} 个文件` : "已取消全选", "info");
 }
 
 function extendRows(event: Event) {
@@ -138,35 +181,58 @@ async function receive(includeTabs = false) {
   );
   if (unmounted) return;
   if (seq === tabsSyncSeq) availableTabs.value = available;
-  if (includeTabs) {
-    if (incoming.length) queueNote.value = '';
-    else queueNote.value = '原预览窗口中的文件已关闭或移走。';
+  if (busy.value) {
+    pending.push(...incoming);
+    if (includeTabs) {
+      if (incoming.length) showToast(`已排队待添加 ${incoming.length} 个标签文件`, "success");
+      else showToast("原预览窗口中没有可添加的其他文件", "warn");
+    }
+    return;
   }
-  if (busy.value) pending.push(...incoming);
-  else add(incoming);
+  const result = add(incoming);
+  if (includeTabs) {
+    if (result.added > 0) showToast(`已添加 ${result.added} 个其他标签文件`, "success");
+    else showToast("原预览窗口中没有可添加的其他文件", "warn");
+  }
 }
 
 watch(busy, (value) => {
   window.localPreview.printPanelBusy(value);
-  if (!value && pending.length) add(pending.splice(0));
+  if (!value && pending.length) {
+    const items = pending.splice(0);
+    const result = add(items);
+    if (result.added > 0) {
+      showToast(`已添加排队的 ${result.added} 个文件`, "success");
+    }
+  }
 });
 
 async function preview(file: PreviewFile) {
   try {
     await window.localPreview.previewPrintFile(toRaw(file));
+    showToast(`已在预览窗口打开「${file.name}」`, "info");
   } catch (e) {
     error.value = printError(e);
   }
 }
 
-function arrange() {
-  void window.localPreview.arrangePrintWindows();
+async function arrange() {
+  try {
+    const ok = await window.localPreview.arrangePrintWindows();
+    if (ok) {
+      showToast("已将预览窗口与打印设置并排排列", "success");
+    } else {
+      showToast("原预览窗口已关闭，可点击文件名重新打开预览", "warn");
+    }
+  } catch (e) {
+    error.value = printError(e);
+  }
 }
 
 async function openQueue() {
   try {
     const msg = await window.localPreview.openPrintQueue();
-    queueNote.value = msg;
+    showToast(msg || "已打开系统打印机队列", "info");
   } catch (e) {
     error.value = printError(e);
   }
@@ -174,20 +240,39 @@ async function openQueue() {
 
 onBeforeUnmount(() => {
   unmounted = true;
+  for (const timer of toastTimers.values()) clearTimeout(timer);
+  toastTimers.clear();
+  clearTimeout(applyBtnTimer);
+  clearTimeout(applyFlashTimer);
+  clearTimeout(moveFlashTimer);
   incomingCleanup?.();
   themeCleanup?.();
 });
 
+function reportAdded(selected: PreviewFile[], result: { added: number; skipped: number }) {
+  if (!selected.length) return;
+  if (result.added > 0 && result.skipped > 0) {
+    showToast(`已添加 ${result.added} 个文件，${result.skipped} 个已在列表中`, "success");
+  } else if (result.added > 0) {
+    showToast(`已添加 ${result.added} 个文件`, "success");
+  } else if (result.skipped > 0) {
+    showToast("所选文件已在打印列表中", "info");
+  }
+}
+
 async function dropFiles(event: DragEvent) {
-  if (busy.value) return;
+  if (busy.value) {
+    showToast("正在提交打印，请等待当前任务完成后再添加文件", "warn");
+    return;
+  }
   try {
     if (event.dataTransfer?.files.length) {
       const before = files.value.length;
-      add(
-        await window.localPreview.dropPrintPdfs(
-          Array.from(event.dataTransfer.files),
-        ),
+      const dropped = await window.localPreview.dropPrintPdfs(
+        Array.from(event.dataTransfer.files),
       );
+      const result = add(dropped);
+      reportAdded(dropped, result);
       if (files.value.length > before) {
         activeFileId.value = files.value[before]!.file.id;
         if (files.value.length <= visibleCount.value) {
@@ -204,7 +289,6 @@ async function dropFiles(event: DragEvent) {
 const printers = ref<Printer[]>([]),
   printersLoading = ref(true),
   error = ref(""),
-  queueNote = ref(""),
   printerCaps = ref<PrinterCapabilities | null>(null),
   capsLoading = ref(false);
 let capsSeq = 0;
@@ -222,9 +306,21 @@ async function loadCapabilities(name: string, refresh = false) {
     const caps = await window.localPreview.printerCapabilities(name, refresh);
     if (unmounted || seq !== capsSeq || deviceName.value !== name) return;
     printerCaps.value = caps;
+    if (refresh) {
+      if (detectedTrays.value.length > 0) {
+        showToast(`已刷新打印机能力（检测到 ${detectedTrays.value.length} 个纸盒）`, "success");
+      } else if (caps.warning) {
+        showToast(`已刷新：${caps.warning}`, "info");
+      } else {
+        showToast("已刷新打印机能力", "success");
+      }
+    }
   } catch {
     if (unmounted || seq !== capsSeq || deviceName.value !== name) return;
     printerCaps.value = null;
+    if (refresh) {
+      showToast("刷新打印机能力失败，请检查驱动状态", "warn");
+    }
   } finally {
     if (!unmounted && seq === capsSeq) capsLoading.value = false;
   }
@@ -232,9 +328,15 @@ async function loadCapabilities(name: string, refresh = false) {
 
 watch(
   deviceName,
-  (name) => {
+  (name, prevName) => {
+    const hadCustomTray =
+      Boolean(prevName) &&
+      files.value.some((row) => row.options.tray && row.options.tray !== "auto");
     printerCaps.value = null;
     for (const row of files.value) row.options.tray = "auto";
+    if (hadCustomTray) {
+      showToast("已切换打印机，纸盒已重置为自动选择", "info");
+    }
     void loadCapabilities(name, false);
   },
   { flush: "sync" },
@@ -342,6 +444,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
       label: "改为自动选择",
       run: () => {
         row.options.tray = "auto";
+        showToast("已恢复自动选择纸盒", "success");
       },
     });
     return actions;
@@ -360,6 +463,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
         label: `改用 ${supported}`,
         run: () => {
           selectPrintPaper(row.options, supported);
+          showToast(`已改用 ${supported} 纸张`, "success");
         },
       });
     }
@@ -368,6 +472,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
       run: () => {
         row.options.useSystemDialog = true;
         moreOpen.value = true;
+        showToast("已切换为使用系统打印对话框", "info");
       },
     });
     return actions;
@@ -387,10 +492,12 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
     selectedTray.loadedPaper !== row.options.paper
   ) {
     if (matching.length > 0) {
+      const targetTray = matching[0]!;
       actions.push({
-        label: `切到${matching[0]!.name}`,
+        label: `切到${targetTray.name}`,
         run: () => {
-          row.options.tray = matching[0]!.key;
+          row.options.tray = targetTray.key;
+          showToast(`已切换到 ${targetTray.name}`, "success");
         },
       });
     } else if (manualTray) {
@@ -398,6 +505,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
         label: `改用${manualTray.name}`,
         run: () => {
           row.options.tray = manualTray.key;
+          showToast(`已切换到 ${manualTray.name}`, "success");
         },
       });
     }
@@ -407,6 +515,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
         label: `切回 ${targetPaper}`,
         run: () => {
           selectPrintPaper(row.options, targetPaper);
+          showToast(`已改回 ${targetPaper} 纸张`, "success");
         },
       });
     }
@@ -423,6 +532,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
         label: `改用${manualTray.name}`,
         run: () => {
           row.options.tray = manualTray.key;
+          showToast(`已切换到 ${manualTray.name}`, "success");
         },
       });
     }
@@ -434,6 +544,7 @@ function buildQuickActions(row: PrintRow): WarnAction[] {
         label: `切回 ${fallbackPaper}`,
         run: () => {
           selectPrintPaper(row.options, fallbackPaper);
+          showToast(`已改回 ${fallbackPaper} 纸张`, "success");
         },
       });
     }
@@ -466,6 +577,7 @@ const activeWarning = computed<{
               label: "查看该文件",
               run: () => {
                 activeFileId.value = row.file.id;
+                showToast(`已定位到「${row.file.name}」`, "info");
               },
             },
           ],
@@ -511,7 +623,9 @@ onMounted(async () => {
 async function choose() {
   try {
     const before = files.value.length;
-    add(await window.localPreview.selectPrintPdfs());
+    const selected = await window.localPreview.selectPrintPdfs();
+    const result = add(selected);
+    reportAdded(selected, result);
     if (files.value.length > before) {
       activeFileId.value = files.value[before]!.file.id;
       if (files.value.length <= visibleCount.value) {
@@ -527,7 +641,63 @@ async function choose() {
 function handleApplyAll() {
   if (!activeRow.value) return;
   applyAll(activeRow.value);
+  appliedAllCount.value = files.value.length;
+  appliedFlash.value = true;
+  clearTimeout(applyBtnTimer);
+  clearTimeout(applyFlashTimer);
+  applyBtnTimer = setTimeout(() => {
+    appliedAllCount.value = 0;
+  }, 2200);
+  applyFlashTimer = setTimeout(() => {
+    appliedFlash.value = false;
+  }, 650);
+  showToast(
+    `已将「${activeRow.value.file.name}」的打印设置应用到全部 ${files.value.length} 个文件`,
+    "success",
+  );
 }
+
+function handleMove(index: number, offset: number) {
+  const row = files.value[index];
+  if (!row) return;
+  move(index, offset);
+  movedFileId.value = row.file.id;
+  clearTimeout(moveFlashTimer);
+  moveFlashTimer = setTimeout(() => {
+    movedFileId.value = "";
+  }, 550);
+}
+
+async function handleStart() {
+  if (capsLoading.value) return;
+  const summary = await start();
+  if (!summary || summary.total <= 1) return;
+  if (summary.failed === 0 && summary.cancelled === 0 && summary.stopped === 0) {
+    showToast(`批量打印已提交：${summary.submitted} 个文件`, "success");
+    return;
+  }
+  const parts: string[] = [];
+  if (summary.submitted) parts.push(`成功 ${summary.submitted}`);
+  if (summary.failed) parts.push(`失败 ${summary.failed}`);
+  if (summary.cancelled) parts.push(`取消 ${summary.cancelled}`);
+  if (summary.stopped) parts.push(`未提交 ${summary.stopped}`);
+  showToast(
+    `批量打印结束：${parts.join("，")}`,
+    summary.failed > 0 ? "warn" : "info",
+  );
+}
+
+function handleStop() {
+  stop.value = true;
+  showToast("已请求停止，当前任务完成后将中止剩余打印", "warn");
+}
+
+const printGoTitle = computed(() => {
+  if (!deviceName.value) return "未检测到可用打印机";
+  if (capsLoading.value) return "正在检测打印机能力…";
+  if (!selectedCount.value) return "请至少勾选一个待打印文件";
+  return undefined;
+});
 </script>
 
 <template>
@@ -552,6 +722,7 @@ function handleApplyAll() {
           >
             <svg
               class="btn-icon"
+              :class="{ 'is-spinning': capsLoading }"
               viewBox="0 0 16 16"
               fill="none"
               stroke="currentColor"
@@ -570,6 +741,7 @@ function handleApplyAll() {
           >
             <svg
               class="btn-icon"
+              :class="{ 'is-spinning': capsLoading }"
               viewBox="0 0 16 16"
               fill="none"
               stroke="currentColor"
@@ -589,6 +761,7 @@ function handleApplyAll() {
           >
             <svg
               class="btn-icon"
+              :class="{ 'is-spinning': capsLoading }"
               viewBox="0 0 16 16"
               fill="none"
               stroke="currentColor"
@@ -627,6 +800,7 @@ function handleApplyAll() {
           >
             <svg
               class="btn-icon"
+              :class="{ 'is-spinning': capsLoading }"
               viewBox="0 0 16 16"
               fill="none"
               stroke="currentColor"
@@ -702,7 +876,11 @@ function handleApplyAll() {
                 v-for="(row, index) in visibleRows"
                 :key="row.file.id"
                 class="print-file-card"
-                :class="{ active: row.file.id === activeRow?.file.id }"
+                :class="{
+                  active: row.file.id === activeRow?.file.id,
+                  'is-applied-flash': appliedFlash && row.file.id !== activeRow?.file.id,
+                  'is-moved-flash': movedFileId === row.file.id,
+                }"
                 @click="activeFileId = row.file.id"
               >
                 <input
@@ -743,7 +921,7 @@ function handleApplyAll() {
                     :disabled="busy || index === 0"
                     title="上移"
                     aria-label="上移"
-                    @click="move(index, -1)"
+                    @click="handleMove(index, -1)"
                   >
                     <svg
                       class="btn-icon"
@@ -762,7 +940,7 @@ function handleApplyAll() {
                     :disabled="busy || index === files.length - 1"
                     title="下移"
                     aria-label="下移"
-                    @click="move(index, 1)"
+                    @click="handleMove(index, 1)"
                   >
                     <svg
                       class="btn-icon"
@@ -802,10 +980,15 @@ function handleApplyAll() {
               <button
                 type="button"
                 class="apply-print-all"
+                :class="{ 'is-applied': appliedAllCount > 0 }"
                 :disabled="busy"
                 @click="handleApplyAll"
               >
-                当前设置应用到全部
+                {{
+                  appliedAllCount > 0
+                    ? `✓ 已应用到全部（${appliedAllCount}）`
+                    : "当前设置应用到全部"
+                }}
               </button>
             </div>
           </aside>
@@ -854,6 +1037,7 @@ function handleApplyAll() {
                 :auto-matched-tray-name="autoMatchedTrayName"
                 :supports-color="capabilities.color"
                 :supports-duplex="capabilities.duplex"
+                @feedback="showToast"
               />
             </div>
           </div>
@@ -875,9 +1059,6 @@ function handleApplyAll() {
           <span v-if="batchProgress" class="print-foot-note">
             批量进度 {{ batchProgress }}
           </span>
-          <span v-else-if="queueNote" class="queue-note" role="status">
-            {{ queueNote }}
-          </span>
           <span
             v-else-if="!isBatch && activeRow && activeRow.status && activeRow.status !== '等待'"
             class="print-status"
@@ -887,19 +1068,90 @@ function handleApplyAll() {
           </span>
         </div>
 
-        <button v-if="busy" type="button" :disabled="stop" @click="stop = true">
+        <button v-if="busy" type="button" :disabled="stop" @click="handleStop">
           {{ stop ? "将停止" : "停止后续任务" }}
         </button>
         <button
           v-else
           type="button"
           class="primary print-go"
+          :title="printGoTitle"
           :disabled="!selectedCount || !deviceName || capsLoading"
-          @click="!capsLoading && start()"
+          @click="handleStart"
         >
           {{ isBatch ? `打印所选（${selectedCount}）` : "打印" }}
         </button>
       </footer>
+
+      <TransitionGroup
+        name="print-toast-list"
+        tag="div"
+        class="print-toast-stack"
+        aria-live="polite"
+      >
+        <div
+          v-for="item in toasts"
+          :key="item.id"
+          class="print-toast"
+          :class="item.tone"
+          role="status"
+        >
+          <svg
+            v-if="item.tone === 'success'"
+            class="print-toast-icon"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M3.2 8.4l3.1 3.1 6.5-6.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <svg
+            v-else-if="item.tone === 'warn'"
+            class="print-toast-icon"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="M8 2.2L1.6 13.5h12.8L8 2.2z" stroke-linejoin="round" />
+            <path d="M8 6.5v3.4M8 11.9h.01" stroke-linecap="round" />
+          </svg>
+          <svg
+            v-else
+            class="print-toast-icon"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <circle cx="8" cy="8" r="6" />
+            <path d="M8 7.3v3.5M8 5.1h.01" stroke-linecap="round" />
+          </svg>
+          <span class="print-toast-text">{{ item.text }}</span>
+          <button
+            type="button"
+            class="print-toast-close"
+            aria-label="关闭提示"
+            title="关闭"
+            @click="dismissToast(item.id)"
+          >
+            <svg
+              class="print-toast-close-icon"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </TransitionGroup>
     </section>
   </div>
 </template>

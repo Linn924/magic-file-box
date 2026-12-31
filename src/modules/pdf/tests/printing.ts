@@ -257,6 +257,11 @@ const suite: Suite = async (c) => {
     if (printTestDriver.nativePrints.length || callCount()) throw Error("Conflict reached print output");
     // Click quick-fix button to switch to Tray 2 (loaded A5) and submit through native PDFium vector path
     await c.click(win, ".warn-action", "切到纸盒 2");
+    await c.check(
+      win,
+      "quick-fix shows toast confirmation",
+      "[...document.querySelectorAll('.print-toast')].some(el=>el.textContent?.includes('纸盒 2'))",
+    );
     await c.click(win, ".pdf-print-panel .primary");
     await c.check(
       win,
@@ -417,6 +422,11 @@ const suite: Suite = async (c) => {
     if (printTestDriver.capabilityQueries.length <= queriesBefore) {
       throw Error("Refresh capabilities button did not trigger a fresh query");
     }
+    await c.check(
+      win,
+      "refresh capabilities shows toast feedback",
+      "[...document.querySelectorAll('.print-toast')].some(el=>el.textContent?.includes('已刷新'))",
+    );
 
     // Switch printer to mono-printer: disables color/duplex controls, warns A5 unsupported, resets Tray 2 -> auto
     let releaseQuery!:()=>void;
@@ -495,6 +505,27 @@ const suite: Suite = async (c) => {
       "(()=>{const r=document.querySelector('.print-range input');r.value='999';r.dispatchEvent(new Event('input',{bubbles:true}));const t=document.querySelector('[aria-label=打印纸盒]');t.value='bin:258';t.dispatchEvent(new Event('change',{bubbles:true}));const cb=document.querySelector('.print-system-dialog input[type=checkbox]');cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))})()",
     );
     await c.click(win, ".apply-print-all");
+    await c.click(win, ".apply-print-all");
+    await c.check(
+      win,
+      "apply-all shows button confirmation and downward-stacked toast messages",
+      "(()=>{const all=[...document.querySelectorAll('.print-toast')];const applied=all.filter(el=>el.textContent?.includes('应用到全部'));if(applied.length<2)return false;const r0=all[0].getBoundingClientRect(),r1=all[1].getBoundingClientRect();return document.querySelector('.apply-print-all')?.classList.contains('is-applied')&&document.querySelector('.apply-print-all')?.textContent.includes('已应用到全部')&&all.some(el=>el.textContent?.includes('系统打印对话框'))&&r1.top>=r0.bottom-1&&r0.top<120;})()",
+    );
+    const toastCountBeforeClose = await c.evaluate<number>(
+      win,
+      "document.querySelectorAll('.print-toast').length",
+    );
+    await c.check(
+      win,
+      "toast close button focuses without outline",
+      "(()=>{const b=document.querySelector('.print-toast .print-toast-close');if(!b)return false;b.focus();return getComputedStyle(b).outlineStyle==='none';})()",
+    );
+    await c.click(win, ".print-toast .print-toast-close");
+    await c.check(
+      win,
+      "clicking toast close removes that toast immediately",
+      `document.querySelectorAll('.print-toast').length < ${toastCountBeforeClose}`,
+    );
     await c.click(win, ".print-files li:nth-child(2)");
     await c.check(
       win,
@@ -574,6 +605,11 @@ const suite: Suite = async (c) => {
     );
     await c.click(win, ".pdf-print-panel header button", "并排查看");
     await c.pause(250);
+    await c.check(
+      win,
+      "arrange side-by-side shows toast feedback",
+      "[...document.querySelectorAll('.print-toast')].some(el=>el.textContent?.includes('并排排列'))",
+    );
     const pb = preview.getBounds(),
       sb = win.getBounds();
     if (pb.x + pb.width > sb.x + 2)
@@ -591,6 +627,13 @@ const suite: Suite = async (c) => {
       "document.querySelectorAll('.print-files li').length>=15",
     );
     c.close(preview);
+    await c.pause(100);
+    await c.click(win, ".pdf-print-panel header button", "并排查看");
+    await c.check(
+      win,
+      "arrange side-by-side warns when preview window is closed",
+      "[...document.querySelectorAll('.print-toast')].some(el=>el.textContent?.includes('已关闭'))",
+    );
     await c.click(win, ".preview-print-file");
     let reopened: BrowserWindow | undefined;
     for (let attempt = 0; attempt < 100 && !reopened; attempt++) {
@@ -698,8 +741,8 @@ const suite: Suite = async (c) => {
     await c.click(panelAll,'.add-window-files');
     await c.check(
       panelAll,
-      "add window files includes each printable tab and hides button",
-      "document.querySelectorAll('.print-files li').length===2&&!document.querySelector('.add-window-files')",
+      "add window files includes each printable tab, hides button, and shows toast",
+      "document.querySelectorAll('.print-files li').length===2&&!document.querySelector('.add-window-files')&&[...document.querySelectorAll('.print-toast')].some(el=>el.textContent?.includes('已添加'))",
     );
     await c.click(panelAll, ".print-files li:nth-child(2) [aria-label=移除]");
     await c.check(

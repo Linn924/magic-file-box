@@ -176,14 +176,14 @@ export function setupPrintWindow(
       preview.showInactive();
     } else followPreview(await openPreview([file]));
   });
-  ipcMain.handle("print:arrange", async (event) => {
+  ipcMain.handle("print:arrange", async (event): Promise<boolean> => {
     trusted(event);
     if (
       event.sender.id !== panel?.webContents.id ||
       !preview ||
       preview.isDestroyed()
     )
-      return;
+      return false;
     const area = screen.getDisplayMatching(panel.getBounds()).workArea;
     const targetPreview=preview,targetPanel=panel;
     async function normalize(win:BrowserWindow){
@@ -193,7 +193,7 @@ export function setupPrintWindow(
       if(win.isMinimized())win.restore();
     }
     await Promise.all([normalize(targetPreview),normalize(targetPanel)]);
-    if(targetPreview.isDestroyed()||targetPanel.isDestroyed()||preview!==targetPreview||panel!==targetPanel)return;
+    if(targetPreview.isDestroyed()||targetPanel.isDestroyed()||preview!==targetPreview||panel!==targetPanel)return false;
     preview=targetPreview;panel=targetPanel;
     const right = Math.max(520,Math.min(700,area.width-720));
     preview.setMinimumSize(Math.min(720,area.width-right),450);
@@ -211,6 +211,7 @@ export function setupPrintWindow(
     });
     preview.showInactive();
     panel.show();
+    return true;
   });
   return ()=>busy;
 }

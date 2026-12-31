@@ -19,6 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:moreOpen": [value: boolean];
+  feedback: [message: string, tone?: "info" | "success" | "warn"];
 }>();
 
 const customRange = ref(Boolean(props.modelValue.range));
@@ -69,8 +70,13 @@ const moreSummary = computed(() => {
 });
 
 function onNupChange(event: Event) {
+  const prevNup = props.modelValue.pagesPerSheet || 1;
   const val = Number((event.target as HTMLSelectElement).value);
-  props.modelValue.pagesPerSheet = (val === 2 || val === 4 ? val : 1) as PrintPagesPerSheet;
+  const nextNup = (val === 2 || val === 4 ? val : 1) as PrintPagesPerSheet;
+  props.modelValue.pagesPerSheet = nextNup;
+  if (nextNup > 1 && nextNup !== prevNup) {
+    emit("feedback", `已开启 ${nextNup} 合 1 拼版，缩放将自动适配每格`, "info");
+  }
 }
 
 function setCopies(next: number) {
@@ -79,8 +85,15 @@ function setCopies(next: number) {
 }
 
 function onCopiesInput(event: Event) {
-  const raw = Number((event.target as HTMLInputElement).value);
-  if (Number.isFinite(raw)) setCopies(raw);
+  const input = event.target as HTMLInputElement;
+  const raw = Number(input.value);
+  if (!Number.isFinite(raw)) return;
+  const trunc = Math.trunc(raw);
+  setCopies(raw);
+  if (trunc < 1 || trunc > 99) {
+    input.value = String(props.modelValue.copies);
+    emit("feedback", "份数范围为 1–99，已自动调整", "warn");
+  }
 }
 
 function selectAllPages() {
@@ -94,7 +107,18 @@ function selectCustomPages() {
 
 function onPaperChange(event: Event) {
   const next = (event.target as HTMLSelectElement).value as PrintPaperSize;
-  selectPrintPaper(props.modelValue, next);
+  const autoDir = selectPrintPaper(props.modelValue, next);
+  if (autoDir === "auto-landscape") {
+    emit("feedback", "选择 A5 已自动切换为横向，可随时手动改回", "info");
+  } else if (autoDir === "auto-portrait") {
+    emit("feedback", "已恢复默认纵向", "info");
+  }
+}
+
+function onSystemDialogChange() {
+  if (props.modelValue.useSystemDialog) {
+    emit("feedback", "打印时将弹出 Windows 系统打印对话框", "info");
+  }
 }
 
 function trayOptionLabel(tray: PrinterTray) {
@@ -356,6 +380,7 @@ function trayOptionLabel(tray: PrinterTray) {
             v-model="modelValue.useSystemDialog"
             type="checkbox"
             :disabled="busy"
+            @change="onSystemDialogChange"
           />
           <span>使用系统打印对话框（手动确认纸张、纸盒或驱动高级选项）</span>
         </label>

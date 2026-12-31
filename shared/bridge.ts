@@ -44,7 +44,7 @@ export interface DesktopBridge {
   onPrintIncoming(handler:()=>void):()=>void;
   previewPrintFile(file:PreviewFile):Promise<void>;
   onPreviewPrintFile(handler:(file:PreviewFile)=>void):()=>void;
-  arrangePrintWindows():Promise<void>;
+  arrangePrintWindows():Promise<boolean>;
   printPanelBusy(value:boolean):void;
   printers(): Promise<import("./printing").Printer[]>;
   printerCapabilities(deviceName: string, refresh?: boolean): Promise<import("./printing").PrinterCapabilities>;
